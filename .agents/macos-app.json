@@ -1,0 +1,92 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Adonis0123/macos-app-kit/main/schemas/macos-app.v1.schema.json",
+  "version": 1,
+  "app": {
+    "name": "DeskVeil",
+    "bundleId": "io.github.adonis0123.deskveil",
+    "minMacOS": "26.0",
+    "archs": ["arm64"],
+    "infoPlist": "Resources/Info.plist",
+    "resourcesDir": "Resources",
+    "icon": "Resources/AppIcon.icns",
+    "repository": "Adonis0123/desk-veil"
+  },
+  "build": {
+    "adapter": "swiftpm",
+    "packageDir": ".",
+    "preBuildCommands": [["sh", "scripts/stage.sh"]],
+    "mainExecutable": {
+      "name": "DeskVeil",
+      "bundleSubdir": "MacOS"
+    },
+    "extraExecutables": [
+      {
+        "name": "desk-veil",
+        "source": "build/bin.noindex/desk-veil",
+        "bundleSubdir": "Helpers",
+        "lifecycle": "onDemand"
+      }
+    ],
+    "licenses": [
+      {
+        "source": "LICENSE",
+        "dest": "DeskVeil.txt"
+      }
+    ],
+    "buildNumberOffset": 0
+  },
+  "signing": {
+    "defaultIdentity": "DeskVeil Self-Signed Code Signing",
+    "envPrefix": "DESKVEIL",
+    "communityDisableLibraryValidation": false,
+    "rejectLeakedPaths": true
+  },
+  "permissions": [
+    {
+      "name": "Accessibility",
+      "tccService": "kTCCServiceAccessibility",
+      "optional": true,
+      "appliesTo": "main",
+      "featureCondition": "Blocking physical keyboard and pointer input while veiled"
+    },
+    {
+      "name": "Screen Recording",
+      "tccService": "kTCCServiceScreenCapture",
+      "optional": true,
+      "appliesTo": "main",
+      "featureCondition": "Self-test that captures still show the desktop while veiled"
+    }
+  ],
+  "preview": {
+    "enabled": true,
+    "bundleIdSuffix": ".preview",
+    "stubEnv": {
+      "DESKVEIL_STUBS": "1"
+    },
+    "sceneEnvVar": "DESKVEIL_DEBUG_SCENE",
+    "darkEnvVar": "DESKVEIL_DEBUG_DARK",
+    "outputEnvVar": "DESKVEIL_PREVIEW_OUTPUT",
+    "leaseEnvVar": "DESKVEIL_PREVIEW_LEASE",
+    "scenes": [
+      "idle",
+      "active",
+      "degraded",
+      "empty",
+      "builtInOnly",
+      "reconciling"
+    ]
+  },
+  "updates": {
+    "enabled": false
+  },
+  "packaging": {
+    "homebrewCask": {
+      "enabled": true,
+      "token": "desk-veil",
+      "homepage": "https://github.com/Adonis0123/desk-veil",
+      "desc": "Black out every display while the Mac stays unlocked and awake",
+      "dependsOnMacOS": ":tahoe",
+      "template": "Casks/desk-veil.rb.tmpl"
+    }
+  }
+}

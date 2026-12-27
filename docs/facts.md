@@ -1,0 +1,106 @@
+# Verified facts
+
+Design decisions in DeskVeil cite the entries below. Each one was measured, not assumed.
+
+Measured on a MacBook Pro (M4 Max), macOS 27.2.1, Swift 6.4.2 Command Line Tools without Xcode, with the built-in Liquid Retina XDR display and an MSI MPG272UX OLED on DisplayPort.
+
+"Verified" here means API return codes, readbacks and captured pixels. Nobody measured light output, so every statement about what an eye would see is listed under [Not verified](#not-verified).
+
+## Covers and screen capture
+
+**F-01. An opaque `sharingType = .none` window blinds captures of an external display.**
+With a full-screen opaque `.none` panel on the OLED, `screencapture -D` and `SCScreenshotManager` both returned an all-black image (144 of 144 sample points `#000000`). The built-in display was not affected. Variants that still returned black: a lower window level, `isOpaque = false` with an opaque `backgroundColor`, and two half-width panels covering the display.
+
+**F-02. A non-opaque window surface filled with black fixes it.**
+With `isOpaque = false`, `backgroundColor = .clear` and a content view that fills its bounds with black using `.copy` compositing, both capture paths returned the live desktop on both displays. A control round with `sharingType = .readOnly` captured 144 of 144 black points on both displays, which shows the composited output of that panel is solid black.
+
+**F-03. `sharingType = .none` is honoured by both capture paths on macOS 27.2.1.**
+A magenta `.none` panel never appeared in `screencapture -D` or `SCScreenshotManager` output on either display.
+
+## Built-in display and keyboard
+
+**F-04. `DisplayServicesSetBrightness(id, 0.0)` holds with auto-brightness on.**
+Eight readbacks over 1.5 seconds all returned 0.0. Restoring the saved value read back exactly.
+
+**F-05. `DisplayServicesAmbientLightCompensationEnabled` takes `(CGDirectDisplayID, bool *)` on 27.2.1.**
+The single-argument form crashed. DeskVeil does not call this function.
+
+**F-06. `KeyboardBrightnessClient` (CoreBrightness) reads and writes the keyboard backlight.**
+`setBrightness:forKeyboard:` changes the stored level, not only the current output.
+
+**F-07. Synthetic events relight an idle-dimmed keyboard.**
+After `CGEventPost` the backlight went from 0.0 to its previous level. An agent that posts events keeps waking it, so DeskVeil holds the backlight at 0 on a timer.
+
+**F-08. An idle-dimmed keyboard reads 0.0.**
+Saving that reading as the baseline and restoring it later turns the backlight off for good. DeskVeil records the first non-zero reading of a session as the baseline and writes nothing while the reading is 0.
+
+## Gamma
+
+**F-09. An all-zero transfer table is accepted and held per display.**
+`CGSetDisplayTransferByTable` with zeros read back as zeros at 0.01 s and 1.2 s. The other display's table was untouched, and `screencapture` output was identical before, during and after.
+
+**F-10. `CGDisplayRestoreColorSyncSettings()` resets every display.**
+DeskVeil restores each display from its own saved table and never calls it.
+
+## DDC/CI
+
+**F-11. One external `DCPAVServiceProxy` maps to the monitor through its registry node.**
+The display's `IODisplayLocation` (from `CoreDisplay_DisplayCreateInfoDictionary`) ends in `dispext0@…`, and the proxy with `Location = External` sits under `dispext0:dcpav-service-epic:0`. The `Location = Embedded` proxy is the built-in panel.
+
+**F-12. VCP `0x10` and `0xD6` are readable, and `0x10` round-trips.**
+Chip address `0x37`, data address `0x51`, framing as in [m1ddc](https://github.com/waydabber/m1ddc) (MIT). Luminance read 5 of 100; power mode read 1 of 5. Writing 4 then 5 to `0x10` read back each time.
+
+**F-13. `0xD6 = 4` for 2 seconds did not look like an unplug to macOS.**
+Display lists, bounds, refresh rate and `NSScreen` frames were unchanged at five sample times. No window moved. A read during standby returned 2, not 4.
+
+**F-14. The monitor ignores DDC for a while after waking.**
+Reads failed at about 2.4 s and 5 s after `0xD6 = 1` and succeeded at 12 s. DeskVeil does not verify anything over DDC within 12 seconds of a wake.
+
+**F-15. `0xD6 = 5` was never sent.**
+It is a hard power-off that can leave a monitor deaf to DDC until someone presses its button. `DDCPolicy` rejects it before any packet is built.
+
+## Input, power and permissions
+
+**F-16. An event tap at the HID location can be created with Accessibility granted.**
+Both `.listenOnly` and `.defaultTap` succeeded at `.cghidEventTap`.
+
+**F-17. Synthetic events carry the poster's pid.**
+Events posted with `CGEventPost(.cghidEventTap)`, with a nil source and with a `hidSystemState` source, both showed `eventSourceUnixProcessID` equal to the posting process.
+
+**F-18. Power assertions are visible and clean up.**
+`PreventUserIdleDisplaySleep` appeared in `pmset -g assertions` under the owning pid, disappeared on release, and an unreleased one disappeared when its process exited.
+
+**F-19. Permissions are per launch path.**
+An ad-hoc signed bundle launched through Launch Services reported false for Accessibility, event listening, event posting and Screen Recording. The same binary run as a child of an app that holds those permissions reported true. A shipped build needs its own grants, and a stable signing identity to keep them across rebuilds.
+
+**F-23. System lock notifications and live assertions on macOS 27.2.1.**
+During a live 5m26s veil session on macOS 27.2.1 (`pmset -g log`), both `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` stayed held under DeskVeil's pid with zero idle display-off events. Direct binary inspection of `/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow` confirmed it posts `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked` and sets `CGSSessionScreenIsLocked`, and checks `PreventUserIdleDisplaySleep` before launching Screen Saver. When macOS locked mid-veil without lock-screen handling, the 0.5 s hold timer fought the Lock Screen backlight and wake re-applied the veil after Touch ID unlock; DeskVeil therefore observes lock/resign/display-sleep notifications and `CGSessionCopyCurrentDictionary()` to auto-reveal immediately and refuses to arm while locked.
+
+## Build
+
+**F-20. Display names and DDC routes are available without AppKit.**
+`CoreDisplay_DisplayCreateInfoDictionary` returns `DisplayProductName` per locale (`en_US` gives `Color LCD` and `MPG272UX OLED`) in a process that never creates an `NSApplication`.
+
+**F-21. The private entry points resolve through `dlsym`.**
+`DisplayServicesGetBrightness`, `DisplayServicesSetBrightness`, `DisplayServicesCanChangeBrightness`, `IOAVServiceCreateWithService`, `IOAVServiceReadI2C`, `IOAVServiceWriteI2C`, `CoreDisplay_DisplayCreateInfoDictionary`, `CGSMainConnectionID`, `CGSSetConnectionProperty` and the `KeyboardBrightnessClient` class all resolved at run time with nothing linked at build time.
+
+**F-22. The Command Line Tools build SwiftUI without Xcode if `@State` is avoided.**
+`@State` needs a macro plugin that ships only with Xcode. `SwiftUICore.State` is the same property wrapper and builds. XCTest and the Testing macros are missing too, so tests are a plain executable.
+
+## Not verified
+
+- Light output in every mode: the built-in panel at brightness 0, the OLED under the cover, under an all-zero table and in standby.
+- Anything longer than 5 minutes of uninterrupted idle soak: AC > 21 minutes (past 10-min `displaysleep` and 20-min default screensaver) and battery > 2 minutes (past 1-min `sleep`), without unrelated assertions.
+- The lock-screen auto-reveal fix (`com.apple.screenIsLocked` / `screensDidSleep` / `CGSSessionScreenIsLocked`) on live hardware: the core lock-state rules and brightness readback guard are unit-tested, and the pre-fix symptom was captured in `pmset -g log`, but the fixed build has not yet been installed and exercised through a real lock/unlock cycle.
+- That physical input reports pid 0. No hardware event arrived during the measurement window; only the synthetic half was measured.
+- Capture paths other than `screencapture -D` and `SCScreenshotManager`: `SCStream`, per-window capture, browser screenshots.
+- Why the built-in display is not affected by F-01.
+- The complete veil session end to end: covers on real displays, the input shield, hotplug while veiled, Touch ID reveal and crash recovery on real hardware. The parts were measured separately; the assembled app has only been built, bundled and rendered in preview.
+- The authentication prompt end to end. The host window sits at the shielding level and clears a rectangle for the system prompt once it finds the prompt's window. Not measured: which process owns that window on 27.2.1 (the code accepts processes under `LocalAuthentication.framework` and `Security.framework`), whether `CGWindowListCopyWindowInfo` lists it without Screen Recording permission, and whether clicks pass through the cleared rectangle to the prompt. If the window is not found, or more than one candidate window is, the host stays black and physical keys stay blocked, so a password cannot be typed; Touch ID, the 60-second timeout, `8x Command` and `desk-veil off` still work. Also not measured: that the host window becomes key after `NSApp.activate()` in a background menu bar app, and that the prompt takes the keyboard from it.
+- That the device-dependent modifier bits (left and right Command, Shift, Option, Control) are set on hardware `flagsChanged` events seen by the tap. Without them the tracker falls back to remembering each key.
+- Reaching a monitor by its port alone (`DDCEndpoint.find(route:)`) after standby took it off the display list. F-13 saw the monitor stay on the list. Because multi-monitor standby/wake and endpoint-rebind races remain unverified on hardware, `--mode ddc-standby` is marked experimental in v0.1 while default `auto` uses the black cover on external OLED/LCD panels.
+- Two identical monitors. The port-based identity was only exercised with synthetic displays in the core tests.
+- That a monitor shows a picture again within the six seconds DeskVeil waits for its DDC power-on before it asks for authentication. A write that succeeds is taken as the monitor being awake.
+- Watchdog loss in the middle of a session, and starting a replacement helper.
+- That `SetsCursorInBackground` hides the pointer from a background app on 27.2.1. The symbols resolve (F-21).
+- The menu bar conveniences added for first-run use. None of them was run in the installed app; they were compiled, unit-tested where the rule is pure, and rendered in preview. Not measured: that `SMAppService.mainApp.register()` adds a login item for a self-signed or ad-hoc signed copy and that the app then starts at sign-in; that an accessory app launched from Spotlight or Finder receives `applicationDidBecomeActive` (the first-launch panel depends on it) while `open -g` and a login item do not; that `AXIsProcessTrusted()` turns true in the running process right after the grant, without a restart. The input tap is created per veil (`InputShield.start`), so a grant read as true is used by the next veil.

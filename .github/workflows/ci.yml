@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # DeskVeil targets macOS 26 on Apple silicon. Note: on a private repository, macOS hosted runners
+    # consume runner minutes at the macOS multiplier under GitHub Actions billing.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Shell scripts
+        run: |
+          command -v shellcheck >/dev/null 2>&1 || brew install shellcheck
+          shellcheck scripts/*.sh
+
+      - name: Core tests
+        run: sh scripts/check-core.sh
+
+      - name: Release binaries
+        run: sh scripts/stage.sh

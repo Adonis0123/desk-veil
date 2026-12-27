@@ -1,0 +1,111 @@
+# Release skeleton: a `v*` tag builds DeskVeil.app, packages a DMG and a ZIP with SHA256SUMS.txt and opens a
+# DRAFT GitHub Release. Nothing is published until a maintainer reviews the draft.
+#
+# Not run end to end yet. Before the first use:
+#   - `macos-26` must exist as a hosted runner label, or be replaced (see ci.yml).
+#   - Set the repository variable ENABLE_CI_RELEASE=true and the secrets MACOS_CERTIFICATE_P12_BASE64,
+#     MACOS_CERTIFICATE_PASSWORD and MACOS_SIGN_IDENTITY. The job refuses to run without them: a release must
+#     carry the same stable signature every time, or users lose the Accessibility grant on each update.
+#     An ad-hoc signed release is never produced here.
+#   - The DMG here is a plain `hdiutil` image. Maintainers who want the styled DMG, the distribution checks
+#     and the rendered Homebrew cask use macos-app-kit's `prepare-release` locally instead (see README).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: vars.ENABLE_CI_RELEASE == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # The build number is the commit count.
+
+      - name: Check configuration
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          missing=0
+          for name in CERT CERT_PASSWORD SIGN_IDENTITY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not configured"
+              missing=1
+            fi
+          done
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::tag $GITHUB_REF_NAME must match vX.Y.Z"; missing=1; }
+          [[ "$SIGN_IDENTITY" != "-" ]] \
+            || { echo "::error::a release must not be ad-hoc signed"; missing=1; }
+          exit "$missing"
+
+      - name: Core tests
+        run: sh scripts/check-core.sh
+
+      - name: Import signing certificate into a temporary keychain
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          security find-identity -p codesigning "$KEYCHAIN" | grep -Fq -- "$SIGN_IDENTITY" \
+            || { echo "::error::Signing identity not found"; exit 1; }
+
+      - name: Build and sign DeskVeil.app
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          export DESKVEIL_VERSION="${GITHUB_REF_NAME#v}"
+          sh scripts/install.sh --app-dir "$RUNNER_TEMP/out" --bin-dir "$RUNNER_TEMP/bin" \
+            --sign "$SIGN_IDENTITY" --no-launch
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/out/DeskVeil.app"
+
+      - name: Package DMG, ZIP and checksums
+        run: |
+          mkdir -p dist "$RUNNER_TEMP/dmg"
+          ditto "$RUNNER_TEMP/out/DeskVeil.app" "$RUNNER_TEMP/dmg/DeskVeil.app"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create -volname DeskVeil -srcfolder "$RUNNER_TEMP/dmg" -fs HFS+ -format UDZO -ov dist/DeskVeil.dmg
+          ditto -c -k --keepParent "$RUNNER_TEMP/out/DeskVeil.app" dist/DeskVeil.zip
+          (cd dist && shasum -a 256 DeskVeil.dmg DeskVeil.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Draft the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/DeskVeil.dmg dist/DeskVeil.zip dist/SHA256SUMS.txt \
+            --draft --title "DeskVeil ${GITHUB_REF_NAME#v}" --generate-notes
+
+      - name: Delete temporary keychain
+        if: always()
+        run: |
+          if [[ -n "${KEYCHAIN:-}" ]]; then
+            security delete-keychain "$KEYCHAIN" || true
+          fi

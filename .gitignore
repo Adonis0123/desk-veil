@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+.build-*/
+.swiftpm/
+build/
+xcuserdata/
+DerivedData/
+*.xcuserstate
+__pycache__/
+
+# Signing and local configuration
+.env
+.env.*
+!.env.example
+*.p12
+*.p12.base64
+*.key
+*.keychain-db
+p12-password.txt

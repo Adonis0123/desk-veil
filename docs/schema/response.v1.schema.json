@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Adonis0123/desk-veil/main/docs/schema/response.v1.schema.json",
+  "title": "desk-veil response v1",
+  "description": "The single JSON object every desk-veil command prints with --json, including failures.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v", "op", "exit", "session", "epoch", "state", "scope",
+    "coverage", "awake", "input", "ready", "displays", "checks"
+  ],
+  "properties": {
+    "v": { "const": 1 },
+    "op": { "enum": ["on", "off", "status", "displays", "doctor", "probe", "invalid"] },
+    "exit": {
+      "description": "The process exit code. 0 ok, 2 usage, 3 permission needed, 4 unsupported, 5 authentication failed, 6 degraded, 7 recovery pending, 8 controller unavailable, 9 failure.",
+      "enum": [0, 2, 3, 4, 5, 6, 7, 8, 9]
+    },
+    "session": { "type": ["string", "null"], "pattern": "^[0-9a-f]{32}$" },
+    "epoch": { "type": "integer", "minimum": 0 },
+    "state": {
+      "enum": ["idle", "arming", "active", "reconciling", "degraded", "auth", "restoring", "pending", "unavailable"]
+    },
+    "scope": {
+      "anyOf": [
+        { "enum": ["all", "builtin", "external", "none"] },
+        { "$ref": "#/$defs/id" }
+      ]
+    },
+    "coverage": { "enum": ["all", "partial", "none", "unknown"] },
+    "awake": { "type": "boolean" },
+    "input": { "enum": ["off", "active", "secure", "degraded", "unknown"] },
+    "ready": {
+      "description": "True only when every connected display is veiled, physical input is blocked, the Mac is held awake and the watchdog is alive.",
+      "type": "boolean"
+    },
+    "displays": { "type": "array", "items": { "$ref": "#/$defs/display" } },
+    "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
+    "message": { "description": "One sentence for people. Automation reads the structured fields.", "type": "string" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^d-[0-9a-f]{16}$" },
+    "token": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$" },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "name", "kind", "target", "online", "group",
+        "phase", "mode", "optics", "capture", "restore"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "description": "The monitor's model name. Serial numbers never appear.", "type": "string" },
+        "kind": { "enum": ["BuiltInAppleDisplay", "ExternalOLED", "ExternalLCD", "VirtualDisplay", "Unknown"] },
+        "target": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "group": {
+          "description": "The mirror group this display belongs to, or null.",
+          "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }]
+        },
+        "phase": { "enum": ["idle", "guard", "applying", "verified", "fault", "missing", "auth", "restoring", "pending"] },
+        "mode": {
+          "description": "While idle: the mode `auto` would choose. While veiled: the mode in use.",
+          "enum": ["none", "brightness", "overlay", "gamma", "ddc-standby"]
+        },
+        "optics": {
+          "description": "content-only means the picture is black but a backlight may still glow.",
+          "enum": ["black", "standby", "content-only", "lit", "unknown"]
+        },
+        "capture": {
+          "description": "Whether a screen capture still shows the desktop. unknown without Screen Recording permission or on a dark desktop.",
+          "enum": ["pass", "fail", "unknown"]
+        },
+        "restore": { "enum": ["clean", "armed", "pending", "conflict"] }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "key", "result", "reason"],
+      "properties": {
+        "id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "key": { "$ref": "#/$defs/token" },
+        "result": { "enum": ["pass", "fail", "unknown", "blocked", "na"] },
+        "reason": { "$ref": "#/$defs/token" }
+      }
+    }
+  }
+}
