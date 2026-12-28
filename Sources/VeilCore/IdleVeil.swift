@@ -75,9 +75,9 @@ public enum IdleVeilPolicy {
     /// Minimum physical pointer travel (in points) required to count as deliberate input rather than desk vibration.
     public static let pointerJitterThreshold: Double = 5
 
-    /// Keep-awake utilities and system daemons that do not indicate active video playback or a call.
+    /// Keep-awake utilities, AI automation drivers and system daemons that do not indicate active video playback or a call.
     public static let ignoredKeepAwakeProcesses: Set<String> = [
-        "DeskVeil", "caffeinate", "Amphetamine", "KeepingYouAwake", "Lungo", "powerd", "WindowServer",
+        "DeskVeil", "caffeinate", "Amphetamine", "KeepingYouAwake", "Lungo", "cua-driver", "powerd", "WindowServer",
     ]
 
     public static let displaySleepAssertionTypes: Set<String> = [

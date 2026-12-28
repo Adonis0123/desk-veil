@@ -121,15 +121,16 @@ let onboardingTests: [TestCase] = [
         updated.idleVeil.pauseDuringMedia = false
         try expectEqual(IdleVeilPolicy.evaluate(config: updated.idleVeil, idleSeconds: 400, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: "Google Chrome"), .trigger)
 
-        // Media holder filter ignores DeskVeil and keep-awake tools, catches real apps.
+        // Media holder filter ignores DeskVeil, keep-awake tools and AI drivers, catches real apps.
         let holders = [
             DisplaySleepAssertionHolder(processName: "DeskVeil", pid: 100, assertionType: "PreventUserIdleDisplaySleep", level: 255),
             DisplaySleepAssertionHolder(processName: "caffeinate", pid: 200, assertionType: "PreventUserIdleDisplaySleep", level: 255),
             DisplaySleepAssertionHolder(processName: "Amphetamine", pid: 201, assertionType: "NoDisplaySleepAssertion", level: 255),
+            DisplaySleepAssertionHolder(processName: "cua-driver", pid: 202, assertionType: "PreventUserIdleDisplaySleep", level: 255),
             DisplaySleepAssertionHolder(processName: "zoom.us", pid: 300, assertionType: "PreventUserIdleDisplaySleep", level: 255),
         ]
         try expectEqual(IdleVeilPolicy.activeMediaHolder(in: holders, ownPID: 100), "zoom.us")
-        try expectEqual(IdleVeilPolicy.activeMediaHolder(in: Array(holders.prefix(3)), ownPID: 100), nil)
+        try expectEqual(IdleVeilPolicy.activeMediaHolder(in: Array(holders.prefix(4)), ownPID: 100), nil)
 
         // System displaysleep conflict warning & pointer jitter threshold.
         try expectEqual(IdleVeilPolicy.effectiveSleepMinutes(displaySleep: 10, systemSleep: 0), 10)
