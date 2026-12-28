@@ -132,14 +132,36 @@ let onboardingTests: [TestCase] = [
         try expectEqual(IdleVeilPolicy.activeMediaHolder(in: holders, ownPID: 100), "zoom.us")
         try expectEqual(IdleVeilPolicy.activeMediaHolder(in: Array(holders.prefix(4)), ownPID: 100), nil)
 
-        // System displaysleep conflict warning & pointer jitter threshold.
+        // System displaysleep conflict warning, recommended shorter preset, power-saving cadence & pointer jitter threshold.
         try expectEqual(IdleVeilPolicy.effectiveSleepMinutes(displaySleep: 10, systemSleep: 0), 10)
         try expectEqual(IdleVeilPolicy.effectiveSleepMinutes(displaySleep: 0, systemSleep: 1), 1)
         try expect(IdleVeilPolicy.displaySleepWarning(timeout: .tenMinutes, effectiveSleepMinutes: 10) != nil)
         try expect(IdleVeilPolicy.displaySleepWarning(timeout: .fiveMinutes, effectiveSleepMinutes: 10) == nil)
         try expect(IdleVeilPolicy.displaySleepWarning(timeout: .off, effectiveSleepMinutes: 1) == nil)
+        try expectEqual(IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 10), .fiveMinutes)
+        try expectEqual(IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 15), .tenMinutes)
+        try expectEqual(IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 2), .oneMinute)
+        try expectEqual(IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 1), nil)
+        try expectEqual(IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 0), nil)
+        try expectEqual(IdleVeilPolicy.tapCooldownSeconds(for: .off), 0)
+        try expect(IdleVeilPolicy.tapCooldownSeconds(for: .oneMinute) >= 3.0)
+        try expectEqual(IdleVeilPolicy.tapCooldownSeconds(for: .fifteenMinutes), 10.0)
+        try expectEqual(IdleVeilPolicy.pollIntervalSeconds(remaining: 200), 5.0)
+        try expectEqual(IdleVeilPolicy.pollIntervalSeconds(remaining: 15), 1.0)
+        try expect(!IdleVeilPolicy.shouldPollMediaAssertions(remaining: 60, panelVisible: false))
+        try expect(IdleVeilPolicy.shouldPollMediaAssertions(remaining: 60, panelVisible: true))
+        try expect(IdleVeilPolicy.shouldPollMediaAssertions(remaining: 12, panelVisible: false))
         try expect(!IdleVeilPolicy.isSignificantPointerMove(dx: 3, dy: 3))
         try expect(IdleVeilPolicy.isSignificantPointerMove(dx: 3, dy: 4))
+
+        // UI language preference defaults to .system on legacy configs and survives round-trip.
+        try expectEqual(decoded.uiLanguage, .system)
+        var langConfig = AppConfig(uiLanguage: .zhHans)
+        try store.save(langConfig)
+        try expectEqual(store.load().uiLanguage, .zhHans)
+        langConfig.uiLanguage = .en
+        try store.save(langConfig)
+        try expectEqual(store.load().uiLanguage, .en)
     }),
     ("external LCD DDC dimming validates baselines, persists recovery debt and defaults enabled on legacy configs", {
         let legacy = Data(#"{"hotkey":{"keyCode":37,"modifiers":3,"keyLabel":"L"},"requireAuth":false,"kinds":{}}"#.utf8)

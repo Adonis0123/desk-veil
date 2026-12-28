@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         // A watchdog that exits early must not kill the app through a broken pipe.
         signal(SIGPIPE, SIG_IGN)
         config = configStore.load()
+        UIStrings.preference = config.uiLanguage
 
         let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/desk-veil")
         let engine = BlackoutEngine(paths: paths, helper: FileManager.default.isExecutableFile(atPath: helper.path) ? helper : nil)
@@ -69,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         updater.start(isPreview: isPreview, needsInstallation: AppInstallGuard.shouldDeferSystemIntegration)
 
         idleMonitor.isVeiled = { [weak self] in self?.engine?.isArmed ?? false }
+        idleMonitor.isPanelVisible = { [weak self] in self?.popover.isShown ?? false }
+        idleMonitor.useChineseHUD = { UIStrings.isChinese }
         idleMonitor.onTrigger = { [weak self] in _ = self?.engine?.arm() }
         idleMonitor.onStateChange = { [weak self] in self?.refresh() }
         idleMonitor.start(config: config.idleVeil)
@@ -154,6 +157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.config.dimExternalLCD = enabled
             self.saveConfig()
         }
+        model.setUILanguage = { [weak self] language in
+            guard let self else { return }
+            self.config.uiLanguage = language
+            UIStrings.preference = language
+            self.saveConfig()
+        }
         model.setIdleVeilTimeout = { [weak self] timeout in
             guard let self else { return }
             self.config.idleVeil.timeout = timeout
@@ -233,7 +242,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     // MARK: Popover
 
     func popoverDidShow(_ notification: Notification) {
-        guard !isPreview, engine != nil, !PermissionProbe.accessibility else { return }
+        guard !isPreview, engine != nil else { return }
+        idleMonitor.refreshNow()
+        guard !PermissionProbe.accessibility else { return }
         // WHY: The owner grants Accessibility in System Settings while this panel may still be open. One
         // preflight read per second, only while the panel is open and the permission is missing; it stops at
         // the grant and when the panel closes, so an idle app polls nothing.
@@ -250,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     func popoverDidClose(_ notification: Notification) {
         stopAccessibilityTimer()
         actionNotice = nil
+        model.showingSettings = false
     }
 
     private func stopAccessibilityTimer() {
@@ -387,10 +399,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         state.automaticUpdates = updater.automaticUpdates
         state.updateAvailableVersion = updater.availableVersion
         state.updateReadyVersion = updater.readyToInstallVersion
-        state.idleVeilConflictMinutes = IdleVeilPolicy.conflictingSleepMinutes(
+        let conflictMinutes = IdleVeilPolicy.conflictingSleepMinutes(
             timeout: config.idleVeil.timeout,
             effectiveSleepMinutes: config.idleVeil.timeout == .off ? nil : SystemDisplaySleep.effectiveMinutes()
         )
+        state.idleVeilConflictMinutes = conflictMinutes
+        state.idleVeilRecommendedTimeout = conflictMinutes.flatMap {
+            IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: $0)
+        }
         state.idleVeilMediaHolder = idleMonitor.activeMediaHolder
         if let notice = notice ?? actionNotice { state.notice = notice }
         if model.state != state { model.state = state }

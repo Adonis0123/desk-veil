@@ -1,19 +1,33 @@
 import Foundation
 import VeilCore
 
-/// Lightweight bilingual strings (`zh-Hans` / `en`) following the user's macOS preferred language.
+/// Lightweight bilingual strings (`zh-Hans` / `en`) supporting a user preference or macOS preferred language.
 /// Preview runs can pin a language via `DESKVEIL_PREVIEW_LANG=en|zh` for deterministic screenshots.
 enum UIStrings {
+    nonisolated(unsafe) static var preference: UILanguage = .system
+
     static var isChinese: Bool {
         if let override = ProcessInfo.processInfo.environment["DESKVEIL_PREVIEW_LANG"]?.lowercased() {
             if override.hasPrefix("zh") { return true }
             if override.hasPrefix("en") { return false }
         }
-        return Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
+        switch preference {
+        case .zhHans: return true
+        case .en: return false
+        case .system: return Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
+        }
     }
 
     static func t(_ en: String, _ zh: String) -> String {
         isChinese ? zh : en
+    }
+
+    static func languageLabel(_ language: UILanguage) -> String {
+        switch language {
+        case .system: t("System", "跟随系统")
+        case .zhHans: "简体中文"
+        case .en: "English"
+        }
     }
 
     static func timeoutLabel(_ timeout: IdleVeilTimeout) -> String {
@@ -29,10 +43,20 @@ enum UIStrings {
         }
     }
 
-    static func sleepConflictWarning(minutes: Int) -> String {
-        t(
-            "macOS sleeps or locks after \(minutes) min. Pick a shorter time so DeskVeil veils first.",
-            "系统 \(minutes) 分钟后会息屏锁屏，请选更短时间"
+    static func useShorterTimeoutLabel(_ timeout: IdleVeilTimeout) -> String {
+        t("Use \(timeoutLabel(timeout))", "改用 \(timeoutLabel(timeout))")
+    }
+
+    static func sleepConflictWarning(minutes: Int, hasRecommendation: Bool) -> String {
+        if hasRecommendation {
+            return t(
+                "macOS sleeps in \(minutes) min, before Auto-Veil.",
+                "系统 \(minutes) 分钟后锁屏，建议缩短"
+            )
+        }
+        return t(
+            "macOS sleeps in \(minutes) min. Raise Display Sleep in System Settings.",
+            "系统 \(minutes) 分钟即息屏，请调长系统息屏时间"
         )
     }
 

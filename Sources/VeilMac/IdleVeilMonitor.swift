@@ -7,11 +7,19 @@ import VeilHardware
 
 /// Watches for physical human inactivity (ignoring synthetic AI agent `CGEventPost` input when permitted)
 /// and triggers DeskVeil after a 5-second cancelable countdown.
+///
+/// Power discipline: after any physical HID event outside the 5s countdown, the passive event tap pauses for
+/// a short bounded cooldown (`tapCooldownSeconds`) so normal mouse movement causes near-zero WindowServer IPC
+/// wakeups, and power-assertion polling only runs near the trigger window or while the popover is open.
 @MainActor
 public final class IdleVeilMonitor {
     public var onTrigger: (() -> Void)?
     public var onStateChange: (() -> Void)?
     public var isVeiled: () -> Bool = { false }
+    public var isPanelVisible: () -> Bool = { false }
+    public var useChineseHUD: () -> Bool = {
+        Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
+    }
 
     public private(set) var usesPhysicalFilter = false
     public private(set) var activeMediaHolder: String?
@@ -19,7 +27,10 @@ public final class IdleVeilMonitor {
     private var config = IdleVeilConfig()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    private var tapCoolingDown = false
+    private var tapResumeTimer: Timer?
     private var timer: Timer?
+    private var currentPollInterval: TimeInterval = 0
     private var lastPhysicalInputAt: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var lastPointerPoint: CGPoint?
     private var wasVeiled = false
@@ -47,13 +58,19 @@ public final class IdleVeilMonitor {
         }
         resetIdleClock()
         ensureTapIfPermitted()
-        startTimerIfNeeded()
+        scheduleTimer(interval: IdleVeilPolicy.pollIntervalSeconds(remaining: config.timeout.seconds))
         if changed { onStateChange?() }
     }
 
     public func resetIdleClock() {
         lastPhysicalInputAt = ProcessInfo.processInfo.systemUptime
         dismissCountdown()
+    }
+
+    /// Runs one immediate evaluation (e.g. when the menu bar panel opens so media-pause status is fresh).
+    public func refreshNow() {
+        guard config.timeout != .off else { return }
+        tick()
     }
 
     public func stop() {
@@ -67,6 +84,7 @@ public final class IdleVeilMonitor {
     private func stopMonitoring() {
         timer?.invalidate()
         timer = nil
+        currentPollInterval = 0
         stopTap()
         dismissCountdown()
         activeMediaHolder = nil
@@ -88,11 +106,15 @@ public final class IdleVeilMonitor {
         })
     }
 
-    private func startTimerIfNeeded() {
-        guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+    private func scheduleTimer(interval: TimeInterval) {
+        guard timer == nil || abs(currentPollInterval - interval) > 0.05 else { return }
+        timer?.invalidate()
+        currentPollInterval = interval
+        let next = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        next.tolerance = interval >= 5 ? 0.5 : 0.1
+        timer = next
     }
 
     private static func mask(_ types: [UInt32]) -> CGEventMask {
@@ -100,9 +122,11 @@ public final class IdleVeilMonitor {
     }
 
     private func ensureTapIfPermitted() {
-        if let tap, CGEvent.tapIsEnabled(tap: tap) {
-            usesPhysicalFilter = true
-            return
+        if let tap {
+            if tapCoolingDown || CGEvent.tapIsEnabled(tap: tap) {
+                usesPhysicalFilter = true
+                return
+            }
         }
         stopTap()
         // Never prompt for a privacy permission automatically: only attach a passive tap if already trusted.
@@ -122,13 +146,40 @@ public final class IdleVeilMonitor {
             CGEvent.tapEnable(tap: created, enable: true)
             tap = created
             source = runLoopSource
+            tapCoolingDown = false
             usesPhysicalFilter = true
             return
         }
         usesPhysicalFilter = false
     }
 
+    private func pauseTapForCooldown() {
+        guard let tap, countdownPanel == nil, !tapCoolingDown else { return }
+        let cooldown = IdleVeilPolicy.tapCooldownSeconds(for: config.timeout)
+        guard cooldown > 0 else { return }
+        tapCoolingDown = true
+        CGEvent.tapEnable(tap: tap, enable: false)
+        tapResumeTimer?.invalidate()
+        let resume = Timer.scheduledTimer(withTimeInterval: cooldown, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeTapFromCooldown() }
+        }
+        resume.tolerance = min(0.5, cooldown * 0.1)
+        tapResumeTimer = resume
+    }
+
+    private func resumeTapFromCooldown() {
+        tapResumeTimer?.invalidate()
+        tapResumeTimer = nil
+        tapCoolingDown = false
+        if let tap, config.timeout != .off {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+    }
+
     private func stopTap() {
+        tapResumeTimer?.invalidate()
+        tapResumeTimer = nil
+        tapCoolingDown = false
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
@@ -141,7 +192,7 @@ public final class IdleVeilMonitor {
 
     fileprivate func handleEvent(type: CGEventType, event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let tap, !tapCoolingDown { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
         // Only physical HID hardware (PID 0) resets the human idle clock; AI agent CGEventPost (PID > 0) is ignored.
@@ -155,7 +206,11 @@ public final class IdleVeilMonitor {
             lastPointerPoint = point
         }
         lastPhysicalInputAt = ProcessInfo.processInfo.systemUptime
-        if countdownPanel != nil { dismissCountdown() }
+        if countdownPanel != nil {
+            dismissCountdown()
+        } else {
+            pauseTapForCooldown()
+        }
     }
 
     private func currentIdleSeconds() -> TimeInterval {
@@ -177,29 +232,65 @@ public final class IdleVeilMonitor {
         if wasVeiled && !veiled {
             // Reset immediately after a manual or lock-induced reveal so we do not re-veil right away.
             resetIdleClock()
+            resumeTapFromCooldown()
         }
         wasVeiled = veiled
         if veiled {
             dismissCountdown()
+            // Pause the passive event tap while veiled so synthetic AI input does not wake this monitor.
+            if let tap, CGEvent.tapIsEnabled(tap: tap) {
+                tapResumeTimer?.invalidate()
+                tapResumeTimer = nil
+                tapCoolingDown = false
+                CGEvent.tapEnable(tap: tap, enable: false)
+            }
+            scheduleTimer(interval: 5.0)
             return
         }
 
-        // Refresh tap availability in case Accessibility was just granted.
-        if !usesPhysicalFilter { ensureTapIfPermitted() }
+        // Refresh tap availability in case Accessibility was just granted or we just unveiled.
+        if !usesPhysicalFilter {
+            ensureTapIfPermitted()
+        } else if let tap, !tapCoolingDown, !CGEvent.tapIsEnabled(tap: tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+
+        let idle = currentIdleSeconds()
+        let remaining = max(0, config.timeout.seconds - idle)
+        scheduleTimer(interval: IdleVeilPolicy.pollIntervalSeconds(remaining: remaining))
+
+        // During the final 15s window make sure the passive tap is awake for instant cancellation.
+        if remaining <= 15, tapCoolingDown { resumeTapFromCooldown() }
+
+        let panelOpen = isPanelVisible()
+        let shouldCheckMedia = config.pauseDuringMedia
+            && IdleVeilPolicy.shouldPollMediaAssertions(remaining: remaining, panelVisible: panelOpen)
+        let media: String?
+        if shouldCheckMedia {
+            media = IdleVeilPolicy.activeMediaHolder(in: PowerAssertions.activeAssertionsByProcess(), ownPID: getpid())
+        } else if !config.pauseDuringMedia {
+            media = nil
+        } else {
+            // Outside the final 15s window and with the panel closed, skip polling and clear stale UI badges.
+            media = nil
+        }
+        if media != activeMediaHolder {
+            activeMediaHolder = media
+            if panelOpen { onStateChange?() }
+        }
+
+        // Far from trigger: no need to query CGSession or SecureInput until approaching countdown.
+        guard remaining <= 15 else {
+            dismissCountdown()
+            return
+        }
 
         let locked = SystemSession.current().isLocked
         let secure = PermissionProbe.secureInput
-        let media: String? = config.pauseDuringMedia
-            ? IdleVeilPolicy.activeMediaHolder(in: PowerAssertions.activeAssertionsByProcess(), ownPID: getpid())
-            : nil
-        if media != activeMediaHolder {
-            activeMediaHolder = media
-            onStateChange?()
-        }
 
         let decision = IdleVeilPolicy.evaluate(
             config: config,
-            idleSeconds: currentIdleSeconds(),
+            idleSeconds: idle,
             isVeiled: veiled,
             isLocked: locked,
             secureInput: secure,
@@ -220,8 +311,7 @@ public final class IdleVeilMonitor {
     // MARK: Gentle non-activating countdown HUD (excluded from AI screen capture)
 
     private func showCountdown(secondsLeft: Int) {
-        let isChinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
-        let message = isChinese
+        let message = useChineseHUD()
             ? "\(secondsLeft) 秒后自动黑屏 · 移动鼠标取消"
             : "Veiling displays in \(secondsLeft)s · move mouse to cancel"
         if let label = countdownLabel, let panel = countdownPanel {

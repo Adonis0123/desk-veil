@@ -41,6 +41,12 @@ public struct Hotkey: Codable, Equatable, Sendable {
     }
 }
 
+public enum UILanguage: String, Codable, CaseIterable, Equatable, Sendable {
+    case system
+    case zhHans = "zh-Hans"
+    case en
+}
+
 public struct AppConfig: Codable, Equatable, Sendable {
     public var hotkey: Hotkey
     public var requireAuth: Bool
@@ -52,10 +58,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var idleVeil: IdleVeilConfig
     /// Lower external LCD backlight luminance to 0 via DDC/CI VCP 0x10 while veiled and restore on reveal.
     public var dimExternalLCD: Bool
+    /// Optional UI language override for the menu bar panel and countdown HUD.
+    public var uiLanguage: UILanguage
 
     public init(
         hotkey: Hotkey = .standard, requireAuth: Bool = false, kinds: [String: DisplayKind] = [:],
-        hasShownOnboarding: Bool = false, idleVeil: IdleVeilConfig = IdleVeilConfig(), dimExternalLCD: Bool = true
+        hasShownOnboarding: Bool = false, idleVeil: IdleVeilConfig = IdleVeilConfig(),
+        dimExternalLCD: Bool = true, uiLanguage: UILanguage = .system
     ) {
         self.hotkey = hotkey
         self.requireAuth = requireAuth
@@ -63,10 +72,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.hasShownOnboarding = hasShownOnboarding
         self.idleVeil = idleVeil
         self.dimExternalLCD = dimExternalLCD
+        self.uiLanguage = uiLanguage
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD
+        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD, uiLanguage
     }
 
     public init(from decoder: Decoder) throws {
@@ -78,6 +88,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         hasShownOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasShownOnboarding) ?? false
         idleVeil = try container.decodeIfPresent(IdleVeilConfig.self, forKey: .idleVeil) ?? IdleVeilConfig()
         dimExternalLCD = try container.decodeIfPresent(Bool.self, forKey: .dimExternalLCD) ?? true
+        uiLanguage = try container.decodeIfPresent(UILanguage.self, forKey: .uiLanguage) ?? .system
         if !hotkey.isUsable { hotkey = .standard }
     }
 }

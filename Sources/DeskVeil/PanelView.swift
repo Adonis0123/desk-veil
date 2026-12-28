@@ -8,14 +8,12 @@ typealias ViewState<Value> = SwiftUICore.State<Value>
 
 struct PanelView: View {
     @ObservedObject var model: PanelModel
-    @ViewState private var showingSettings: Bool
     @ViewState private var recordingShortcut = false
 
     static let width: CGFloat = 324
 
-    init(model: PanelModel, initialShowSettings: Bool = false) {
+    init(model: PanelModel) {
         self.model = model
-        self._showingSettings = ViewState(initialValue: initialShowSettings)
     }
 
     private var state: PanelState { model.state }
@@ -24,7 +22,7 @@ struct PanelView: View {
         Group {
             if state.needsInstallation {
                 installRequiredView
-            } else if showingSettings {
+            } else if model.showingSettings {
                 settingsView
             } else {
                 controlView
@@ -33,7 +31,10 @@ struct PanelView: View {
         .padding(14)
         .frame(width: Self.width, alignment: .leading)
         .background(Color(nsColor: .windowBackgroundColor))
-        .animation(.easeOut(duration: 0.16), value: showingSettings)
+        .animation(.easeOut(duration: 0.16), value: model.showingSettings)
+        .onChange(of: model.showingSettings) { _, shown in
+            if !shown { recordingShortcut = false }
+        }
     }
 
     // MARK: - Main Control View
@@ -99,7 +100,7 @@ struct PanelView: View {
             )
 
             Button {
-                showingSettings = true
+                model.showingSettings = true
             } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "gearshape")
@@ -279,19 +280,9 @@ struct PanelView: View {
 
             if state.idleVeilTimeout != .off {
                 if let mins = state.idleVeilConflictMinutes {
-                    cardDivider(inset: 11)
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.orange)
-                            .accessibilityHidden(true)
-                        Text(UIStrings.sleepConflictWarning(minutes: mins))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
+                    sleepConflictRow(minutes: mins, recommended: state.idleVeilRecommendedTimeout)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
                 } else if let holder = state.idleVeilMediaHolder {
                     cardDivider(inset: 11)
                     HStack(spacing: 6) {
@@ -310,6 +301,35 @@ struct PanelView: View {
             }
         }
         .modifier(InsetCardModifier())
+    }
+
+    private func sleepConflictRow(minutes: Int, recommended: IdleVeilTimeout?) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(UIStrings.sleepConflictWarning(minutes: minutes, hasRecommendation: recommended != nil))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let recommended {
+                Spacer(minLength: 4)
+                Button(UIStrings.useShorterTimeoutLabel(recommended)) {
+                    model.setIdleVeilTimeout(recommended)
+                }
+                .buttonStyle(CompactPillButtonStyle(tint: nil))
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.5)
+        )
     }
 
     private var displaysCard: some View {
@@ -435,6 +455,11 @@ struct PanelView: View {
                 }
 
                 if state.idleVeilTimeout != .off {
+                    if let mins = state.idleVeilConflictMinutes {
+                        sleepConflictRow(minutes: mins, recommended: state.idleVeilRecommendedTimeout)
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 8)
+                    }
                     cardDivider(inset: 11)
                     settingsToggleRow(
                         title: UIStrings.t("Pause during videos & calls", "视频或通话时暂停"),
@@ -515,6 +540,22 @@ struct PanelView: View {
 
             // Group 3: System & Updates
             settingsSection(UIStrings.t("System & Updates", "系统与更新")) {
+                settingsRow(UIStrings.t("Language", "界面语言")) {
+                    Picker(UIStrings.t("Language", "界面语言"), selection: Binding(
+                        get: { state.uiLanguage },
+                        set: { model.setUILanguage($0) }
+                    )) {
+                        ForEach(UILanguage.allCases, id: \.self) { language in
+                            Text(UIStrings.languageLabel(language)).tag(language)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .frame(width: 96)
+                }
+                cardDivider(inset: 11)
+
                 if state.launchAtLoginAvailable {
                     settingsToggleRow(
                         title: UIStrings.t("Start at Login", "开机自启"),
@@ -556,7 +597,7 @@ struct PanelView: View {
             HStack(spacing: 6) {
                 Button {
                     recordingShortcut = false
-                    showingSettings = false
+                    model.showingSettings = false
                 } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "chevron.left")
@@ -730,6 +771,7 @@ private struct InsetCardModifier: ViewModifier {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.042), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)

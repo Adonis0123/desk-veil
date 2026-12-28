@@ -9,7 +9,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "settings", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -56,6 +56,16 @@ enum PreviewScenes {
             state.accessibilityGranted = true
             state.commandLineInstalled = false
             state.idleVeilTimeout = .fiveMinutes
+        case "conflict", "settingsConflict":
+            let checks = [
+                Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"),
+            ]
+            state = PanelState(response: VeilResponse(op: .status, displays: idle, checks: checks), config: config)
+            state.accessibilityGranted = true
+            state.commandLineInstalled = true
+            state.idleVeilTimeout = .fifteenMinutes
+            state.idleVeilConflictMinutes = 10
+            state.idleVeilRecommendedTimeout = IdleVeilPolicy.recommendedShorterTimeout(forSleepMinutes: 10)
         case "degraded":
             let checks = [
                 Check(key: "unlock", result: .pass, reason: "single_esc"),
@@ -92,7 +102,9 @@ enum PreviewScenes {
         state.updateChannel = .release
         state.canCheckForUpdates = true
         state.automaticUpdates = true
-        state.idleVeilTimeout = (scene == "idle" || scene == "settings") ? .fiveMinutes : .off
+        if scene != "conflict" && scene != "settingsConflict" {
+            state.idleVeilTimeout = (scene == "idle" || scene == "settings") ? .fiveMinutes : .off
+        }
         state.idleVeilPauseDuringMedia = true
         return state
     }
@@ -106,7 +118,8 @@ enum PreviewScenes {
 
     private static func makeWindow(scene: String) -> NSWindow {
         let model = PanelModel(state: state(for: scene))
-        let hosting = NSHostingView(rootView: PanelView(model: model, initialShowSettings: scene == "settings"))
+        model.showingSettings = (scene == "settings" || scene == "settingsConflict")
+        let hosting = NSHostingView(rootView: PanelView(model: model))
         let size = hosting.fittingSize
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: size),

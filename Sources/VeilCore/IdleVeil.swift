@@ -139,6 +139,31 @@ public enum IdleVeilPolicy {
         return mins
     }
 
+    /// Picks the longest preset strictly shorter than the macOS idle sleep timer so Auto-Veil fires first.
+    public static func recommendedShorterTimeout(forSleepMinutes minutes: Int) -> IdleVeilTimeout? {
+        guard minutes > 0 else { return nil }
+        let limit = minutes * 60
+        return IdleVeilTimeout.allCases
+            .filter { $0 != .off && $0.rawValue < limit }
+            .max(by: { $0.rawValue < $1.rawValue })
+    }
+
+    /// How long to pause the passive input tap after observing physical activity, eliminating 120Hz mouse IPC wakeups.
+    public static func tapCooldownSeconds(for timeout: IdleVeilTimeout) -> TimeInterval {
+        guard timeout != .off else { return 0 }
+        return min(10.0, max(3.0, timeout.seconds * 0.08))
+    }
+
+    /// Coarser timer interval while far from the countdown window; switches to 1s precision in the final 15 seconds.
+    public static func pollIntervalSeconds(remaining: TimeInterval) -> TimeInterval {
+        remaining <= 15 ? 1.0 : 5.0
+    }
+
+    /// Only query system power assertions near the trigger window or while the user is inspecting the panel.
+    public static func shouldPollMediaAssertions(remaining: TimeInterval, panelVisible: Bool) -> Bool {
+        panelVisible || remaining <= 15
+    }
+
     /// Warns when macOS will sleep/lock the display before Auto-Veil can take over.
     public static func displaySleepWarning(timeout: IdleVeilTimeout, effectiveSleepMinutes: Int?) -> String? {
         guard let mins = conflictingSleepMinutes(timeout: timeout, effectiveSleepMinutes: effectiveSleepMinutes) else {
