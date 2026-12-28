@@ -73,4 +73,28 @@ let onboardingTests: [TestCase] = [
         try expectThrows(CommandLineLink.LinkError.occupied) { try CommandLineLink.install(helper: helper, at: location) }
         try expectEqual(try Data(contentsOf: location), Data("mine".utf8))
     }),
+    ("update channel allows release feeds only with a valid 32-byte key, signed-feed flags and https GitHub URL", {
+        let validKey = Data(repeating: 0x2A, count: 32).base64EncodedString()
+        let zeroKey = Data(repeating: 0x00, count: 32).base64EncodedString()
+        let validFeed = "https://github.com/Adonis0123/desk-veil/releases/latest/download/appcast.xml"
+
+        try expectEqual(UpdateChannel.resolve(publicKey: nil, feedURL: nil, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .local)
+        try expectEqual(UpdateChannel.resolve(publicKey: "__DESKVEIL_SPARKLE_PUBLIC_KEY__", feedURL: "__DESKVEIL_FEED_URL__", requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .local)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: true, needsInstallation: false), .local)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: true), .local)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .release)
+
+        // Malformed or downgraded configurations must fail closed to .invalid.
+        try expectEqual(UpdateChannel.resolve(publicKey: zeroKey, feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .invalid)
+        try expectEqual(UpdateChannel.resolve(publicKey: "not-base64", feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .invalid)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: "http://github.com/Adonis0123/desk-veil/releases/latest/download/appcast.xml", requireSignedFeed: true, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .invalid)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: validFeed, requireSignedFeed: false, verifyBeforeExtraction: true, isPreview: false, needsInstallation: false), .invalid)
+        try expectEqual(UpdateChannel.resolve(publicKey: validKey, feedURL: validFeed, requireSignedFeed: true, verifyBeforeExtraction: false, isPreview: false, needsInstallation: false), .invalid)
+
+        try expect(UpdateDeferralRule.shouldDeferUI(isVeiled: true))
+        try expect(!UpdateDeferralRule.shouldDeferUI(isVeiled: false))
+        try expect(UpdateDeferralRule.canStartManualCheck(channel: .release, isVeiled: false))
+        try expect(!UpdateDeferralRule.canStartManualCheck(channel: .release, isVeiled: true))
+        try expect(!UpdateDeferralRule.canStartManualCheck(channel: .local, isVeiled: false))
+    }),
 ]

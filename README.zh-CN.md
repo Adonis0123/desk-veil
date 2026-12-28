@@ -41,9 +41,9 @@ optional Accessibility step, Control-Option-L to veil, and Esc to reveal.
 
 ### 首个正式版本发布后
 
-端到端真机验收并打上 `v0.1.0` tag 后提供预构建安装包：
+打上 `v0.1.0` tag 后提供预构建安装包：
 
-- **直接下载：** 从 [Releases](https://github.com/Adonis0123/desk-veil/releases) 下载 `DeskVeil.dmg`（社区签名，未经过 Apple 公证；首次打开按“系统设置 > 隐私与安全性 > 仍要打开”放行）。
+- **直接下载（支持应用内自动升级）：** 从 [Releases](https://github.com/Adonis0123/desk-veil/releases) 下载 `DeskVeil.dmg`（社区签名，未经过 Apple 公证；首次打开按“系统设置 > 隐私与安全性 > 仍要打开”放行）。正式发行版内置基于 Ed25519 签名验证的 [Sparkle 2](https://sparkle-project.org/) 自动更新：装好一次后，后续新版本会自动在后台检查并下载，菜单栏点一下 **Restart to Update** 即可秒级升级，无需再开终端重编，也不会丢辅助功能权限；遮黑期间绝不弹窗或自动重启打断。
 - **Homebrew：** `brew install --cask adonis0123/tap/desk-veil`（待 tap 发布后可用）。
 
 ## 日常使用
@@ -64,6 +64,7 @@ DeskVeil 常驻菜单栏（一只划掉的眼睛）。面板里有同样的按�
 | 登录时启动 | 菜单栏图标，Start at Login |
 | 改快捷键 | 菜单栏图标，Shortcut，Change |
 | 恢复时要求 Touch ID | 菜单栏图标，Require Touch ID to Unlock |
+| 自动更新 | 菜单栏图标，Automatic Updates / Check for Updates（正式发行版） |
 | 安装 `desk-veil` 命令 | 菜单栏图标，Install CLI（只在命令还没链接时显示） |
 
 ### 权限

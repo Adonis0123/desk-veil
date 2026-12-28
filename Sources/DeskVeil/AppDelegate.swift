@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
 
     private var engine: BlackoutEngine?
     private var server: IPCServer?
+    private let updater = Updater()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private let model = PanelModel()
@@ -60,6 +61,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         engine.onChange = { [weak self] in self?.refresh() }
         self.engine = engine
         engine.start()
+
+        updater.isVeiled = { [weak self] in self?.engine?.isArmed ?? false }
+        updater.onBeforeRelaunch = { [weak self] in self?.engine?.shutdown() }
+        updater.onChange = { [weak self] in self?.refresh() }
+        updater.start(isPreview: isPreview, needsInstallation: AppInstallGuard.shouldDeferSystemIntegration)
 
         wireModel()
         registerHotkey()
@@ -174,6 +180,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             }
             self.readIntegrationState()
             self.refresh()
+        }
+        model.checkForUpdates = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.updater.checkForUpdates()
+        }
+        model.installUpdateNow = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.updater.installReadyUpdateNow()
+        }
+        model.setAutomaticUpdates = { [weak self] enabled in
+            self?.updater.setAutomaticUpdates(enabled)
+        }
+        model.openReleases = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.updater.openReleasesPage()
         }
         model.quit = { NSApp.terminate(nil) }
     }
@@ -334,6 +355,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         state.launchAtLogin = launchAtLogin
         state.commandLineInstallAvailable = true
         state.commandLineInstalled = commandLineInstalled
+        state.appVersion = updater.appVersion
+        state.updateChannel = updater.channel
+        state.canCheckForUpdates = updater.canCheck
+        state.automaticUpdates = updater.automaticUpdates
+        state.updateAvailableVersion = updater.availableVersion
+        state.updateReadyVersion = updater.readyToInstallVersion
         if let notice = notice ?? actionNotice { state.notice = notice }
         if model.state != state { model.state = state }
         updateIcon(veiled: state.isVeiled)

@@ -34,5 +34,15 @@
 	<string>Copyright © 2026 adonis0123. MIT License.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>__DESKVEIL_FEED_URL__</string>
+	<key>SUPublicEDKey</key>
+	<string>__DESKVEIL_SPARKLE_PUBLIC_KEY__</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

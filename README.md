@@ -41,9 +41,9 @@ optional Accessibility step, Control-Option-L to veil, and Esc to reveal.
 
 ### After the first tagged release
 
-Prebuilt packages will appear once `v0.1.0` is tagged after end-to-end hardware validation:
+Prebuilt packages will appear once `v0.1.0` is tagged:
 
-- **Download:** `DeskVeil.dmg` from [Releases](https://github.com/Adonis0123/desk-veil/releases) (community-signed, not notarized; use System Settings > Privacy & Security > "Open Anyway" on first launch).
+- **Download (with automatic updates):** `DeskVeil.dmg` from [Releases](https://github.com/Adonis0123/desk-veil/releases) (community-signed, not notarized; use System Settings > Privacy & Security > "Open Anyway" on first launch). Release builds embed [Sparkle 2](https://sparkle-project.org/) with Ed25519-signed `appcast.xml` updates: once installed, future releases download in the background and install with one click (**Restart to Update**) without touching Terminal or losing Accessibility permission. Updates never interrupt an active veil session.
 - **Homebrew:** `brew install --cask adonis0123/tap/desk-veil` (once the tap is published).
 
 ## Daily use
@@ -64,6 +64,7 @@ The first time, the panel offers one optional step: **Open Accessibility Setting
 | Start at login | Menu bar icon, Start at Login |
 | Change the shortcut | Menu bar icon, Shortcut, Change |
 | Ask for Touch ID on reveal | Menu bar icon, Require Touch ID to Unlock |
+| Automatic updates | Menu bar icon, Automatic Updates / Check for Updates (signed release builds) |
 | Get the `desk-veil` command | Menu bar icon, Install CLI (shown only when the command is not linked yet) |
 
 ### Permissions

@@ -27,10 +27,17 @@
         "lifecycle": "onDemand"
       }
     ],
+    "frameworks": [
+      "Sparkle.framework"
+    ],
     "licenses": [
       {
         "source": "LICENSE",
         "dest": "DeskVeil.txt"
+      },
+      {
+        "source": ".build/artifacts/sparkle/Sparkle/LICENSE",
+        "dest": "Sparkle.txt"
       }
     ],
     "buildNumberOffset": 0
@@ -38,7 +45,7 @@
   "signing": {
     "defaultIdentity": "DeskVeil Self-Signed Code Signing",
     "envPrefix": "DESKVEIL",
-    "communityDisableLibraryValidation": false,
+    "communityDisableLibraryValidation": true,
     "rejectLeakedPaths": true
   },
   "permissions": [
@@ -77,9 +84,16 @@
     ]
   },
   "updates": {
-    "enabled": false
+    "enabled": true,
+    "deltaUpdates": true,
+    "account": "deskveil-updates",
+    "sparkleBinDir": ".build/artifacts/sparkle/Sparkle/bin",
+    "feedUrlTemplate": "https://github.com/{repository}/releases/latest/download/appcast.xml"
   },
   "packaging": {
+    "dmg": {
+      "includeOfflineGuide": true
+    },
     "homebrewCask": {
       "enabled": true,
       "token": "desk-veil",

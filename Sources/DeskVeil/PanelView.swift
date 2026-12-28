@@ -257,6 +257,70 @@ struct PanelView: View {
                         .controlSize(.small)
                 }
             }
+
+            updatesSection
+        }
+    }
+
+    @ViewBuilder
+    private var updatesSection: some View {
+        if let ready = state.updateReadyVersion {
+            VStack(alignment: .leading, spacing: 8) {
+                callout(
+                    symbol: "arrow.down.circle.fill",
+                    title: "Update \(ready) ready",
+                    text: "Downloaded and verified. Restart DeskVeil now to finish upgrading.",
+                    tint: .accentColor
+                )
+                Button("Restart to Update") { model.installUpdateNow() }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(state.isVeiled)
+            }
+        } else if state.updateChannel == .release {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: Binding(get: { state.automaticUpdates }, set: { model.setAutomaticUpdates($0) })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Automatic Updates").font(.system(size: 13))
+                        Text("Downloads verified updates in the background.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Version \(state.appVersion)").font(.system(size: 12)).foregroundStyle(.secondary)
+                        if let available = state.updateAvailableVersion {
+                            Text("Version \(available) is available.")
+                                .font(.system(size: 11)).foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    Spacer()
+                    Button(state.updateAvailableVersion != nil ? "Update Now" : "Check for Updates") {
+                        model.checkForUpdates()
+                    }
+                    .controlSize(.small)
+                    .disabled(!state.canCheckForUpdates || state.isVeiled)
+                }
+            }
+        } else {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Updates · v\(state.appVersion)").font(.system(size: 13))
+                    Text(state.updateChannel == .invalid
+                         ? "Update verification unavailable. Reinstall a signed release."
+                         : "Source build. Install a release build for automatic updates.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button("Releases") { model.openReleases() }
+                    .controlSize(.small)
+            }
         }
     }
 

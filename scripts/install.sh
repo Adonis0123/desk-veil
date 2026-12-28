@@ -139,6 +139,8 @@ run sh scripts/stage.sh
 # ---- Assemble -----------------------------------------------------------------------------------------
 
 echo "==> Assembling $APP_NAME.app"
+SPARKLE_SRC=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+SPARKLE_LICENSE=".build/artifacts/sparkle/Sparkle/LICENSE"
 if [ "$DRY_RUN" -eq 0 ]; then
     rm -rf "build/install.noindex"
     mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Helpers" "$STAGE/Contents/Resources/Licenses"
@@ -147,8 +149,24 @@ if [ "$DRY_RUN" -eq 0 ]; then
     install -m 644 Resources/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
     install -m 644 LICENSE "$STAGE/Contents/Resources/Licenses/$APP_NAME.txt"
     install -m 644 Resources/Info.plist "$STAGE/Contents/Info.plist"
+    if [ -d "$SPARKLE_SRC" ]; then
+        mkdir -p "$STAGE/Contents/Frameworks"
+        ditto "$SPARKLE_SRC" "$STAGE/Contents/Frameworks/Sparkle.framework"
+        [ ! -f "$SPARKLE_LICENSE" ] || install -m 644 "$SPARKLE_LICENSE" "$STAGE/Contents/Resources/Licenses/Sparkle.txt"
+        # Ensure DeskVeil resolves bundled Sparkle.framework from Contents/Frameworks.
+        if ! otool -l "$STAGE/Contents/MacOS/$APP_NAME" | grep -Fq "@executable_path/../Frameworks"; then
+            install_name_tool -add_rpath "@executable_path/../Frameworks" "$STAGE/Contents/MacOS/$APP_NAME"
+        fi
+    fi
     if [ -n "${DESKVEIL_VERSION:-}" ]; then
         plutil -replace CFBundleShortVersionString -string "$DESKVEIL_VERSION" "$STAGE/Contents/Info.plist"
+    fi
+    if [ -n "${DESKVEIL_SPARKLE_PUBLIC_KEY:-}" ]; then
+        plutil -replace SUPublicEDKey -string "$DESKVEIL_SPARKLE_PUBLIC_KEY" "$STAGE/Contents/Info.plist"
+        plutil -replace SUFeedURL -string "${DESKVEIL_FEED_URL:-https://github.com/Adonis0123/desk-veil/releases/latest/download/appcast.xml}" "$STAGE/Contents/Info.plist"
+    else
+        plutil -remove SUPublicEDKey "$STAGE/Contents/Info.plist" >/dev/null 2>&1 || true
+        plutil -remove SUFeedURL "$STAGE/Contents/Info.plist" >/dev/null 2>&1 || true
     fi
     # The build number follows the commit count, so a newer checkout never looks older to macOS.
     COMMITS="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
@@ -160,15 +178,49 @@ if [ "$DRY_RUN" -eq 0 ]; then
     # codesign refuses resource forks and Finder information.
     xattr -cr "$STAGE"
 else
-    echo "would assemble $STAGE from build/bin.noindex, Resources/ and LICENSE"
+    echo "would assemble $STAGE from build/bin.noindex, Resources/, Sparkle.framework and LICENSE"
 fi
 
 # ---- Sign ---------------------------------------------------------------------------------------------
 
 echo "==> Signing"
-# Inside out: the helper first, then the bundle that seals it.
+# Inside out: Sparkle framework components, helper, then the main bundle that seals everything.
+if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGE/Contents/Frameworks/Sparkle.framework" ]; then
+    SPARKLE_FW="$STAGE/Contents/Frameworks/Sparkle.framework"
+    for comp in "Versions/B/XPCServices/Installer.xpc" "Versions/B/Autoupdate" "Versions/B/Updater.app"; do
+        [ ! -e "$SPARKLE_FW/$comp" ] || codesign --force --sign "$IDENTITY" --options runtime "$SPARKLE_FW/$comp"
+    done
+    [ ! -e "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc" ] \
+        || codesign --force --sign "$IDENTITY" --options runtime --preserve-metadata=entitlements "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc"
+    codesign --force --sign "$IDENTITY" --options runtime "$SPARKLE_FW"
+fi
 run codesign --force --sign "$IDENTITY" --options runtime "$STAGE/Contents/Helpers/$CLI_NAME"
-run codesign --force --sign "$IDENTITY" --options runtime "$STAGE"
+MAIN_ENTITLEMENTS=""
+if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGE/Contents/Frameworks/Sparkle.framework" ] && [ "$IDENTITY" != "-" ]; then
+    case "$IDENTITY" in
+        "Developer ID Application:"*) ;;
+        *)
+            # Self-signed community builds with hardened runtime need this to load bundled Sparkle.framework.
+            MAIN_ENTITLEMENTS="build/install.noindex/community.entitlements.plist"
+            cat > "$MAIN_ENTITLEMENTS" <<'ENT'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>
+ENT
+            ;;
+    esac
+fi
+if [ -n "$MAIN_ENTITLEMENTS" ]; then
+    run codesign --force --sign "$IDENTITY" --options runtime --entitlements "$MAIN_ENTITLEMENTS" "$STAGE"
+    rm -f "$MAIN_ENTITLEMENTS"
+else
+    run codesign --force --sign "$IDENTITY" --options runtime "$STAGE"
+fi
 run codesign --verify --deep --strict "$STAGE"
 
 # ---- Install ------------------------------------------------------------------------------------------

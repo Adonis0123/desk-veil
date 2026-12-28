@@ -37,6 +37,12 @@ struct PanelState: Equatable {
     /// Whether `desk-veil` is reachable from a shell. True until the installed app has looked.
     var commandLineInstalled = true
     var commandLineInstallAvailable = false
+    var appVersion = "0.1.0"
+    var updateChannel: UpdateChannel = .local
+    var canCheckForUpdates = false
+    var automaticUpdates = false
+    var updateAvailableVersion: String?
+    var updateReadyVersion: String?
     var notice: String?
     /// Whether Esc asks for authentication in the running session. `desk-veil on --require-auth` can turn it
     /// on for one session without touching the saved preference, so the two are kept apart.
@@ -222,6 +228,10 @@ final class PanelModel: ObservableObject {
     var openAccessibilitySettings: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     var installCommandLine: () -> Void = {}
+    var checkForUpdates: () -> Void = {}
+    var installUpdateNow: () -> Void = {}
+    var setAutomaticUpdates: (Bool) -> Void = { _ in }
+    var openReleases: () -> Void = {}
     var quit: () -> Void = {}
 
     init(state: PanelState = PanelState()) {

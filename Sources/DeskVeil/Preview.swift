@@ -76,6 +76,9 @@ enum PreviewScenes {
         state.launchAtLoginAvailable = true
         state.launchAtLogin = scene != "idle" && scene != "empty"
         state.commandLineInstallAvailable = true
+        state.updateChannel = .release
+        state.canCheckForUpdates = true
+        state.automaticUpdates = true
         return state
     }
 
