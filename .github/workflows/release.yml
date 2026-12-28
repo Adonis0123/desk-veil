@@ -81,6 +81,7 @@ jobs:
       - name: Build and sign DeskVeil.app
         env:
           SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          DESKVEIL_SPARKLE_PUBLIC_KEY: ${{ vars.DESKVEIL_SPARKLE_PUBLIC_KEY }}
         run: |
           export DESKVEIL_VERSION="${GITHUB_REF_NAME#v}"
           sh scripts/install.sh --app-dir "$RUNNER_TEMP/out" --bin-dir "$RUNNER_TEMP/bin" \
@@ -89,19 +90,22 @@ jobs:
 
       - name: Package DMG, ZIP and checksums
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist "$RUNNER_TEMP/dmg"
           ditto "$RUNNER_TEMP/out/DeskVeil.app" "$RUNNER_TEMP/dmg/DeskVeil.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          install -m 644 packaging/dmg/Help.html "$RUNNER_TEMP/dmg/Help 安装帮助.html"
           hdiutil create -volname DeskVeil -srcfolder "$RUNNER_TEMP/dmg" -fs HFS+ -format UDZO -ov dist/DeskVeil.dmg
-          ditto -c -k --keepParent "$RUNNER_TEMP/out/DeskVeil.app" dist/DeskVeil.zip
-          (cd dist && shasum -a 256 DeskVeil.dmg DeskVeil.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ditto -c -k --keepParent "$RUNNER_TEMP/out/DeskVeil.app" "dist/DeskVeil-${VERSION}.zip"
+          (cd dist && shasum -a 256 DeskVeil.dmg "DeskVeil-${VERSION}.zip" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Draft the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/DeskVeil.dmg dist/DeskVeil.zip dist/SHA256SUMS.txt \
-            --draft --title "DeskVeil ${GITHUB_REF_NAME#v}" --generate-notes
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" dist/DeskVeil.dmg "dist/DeskVeil-${VERSION}.zip" dist/SHA256SUMS.txt \
+            --draft --title "DeskVeil ${VERSION}" --generate-notes
 
       - name: Delete temporary keychain
         if: always()

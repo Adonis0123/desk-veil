@@ -1,106 +1,130 @@
 # DeskVeil
 
-English | [简体中文](README.zh-CN.md)
-
-Black out every display while your Mac stays unlocked and awake.
-
-Step away and press `⌃⌥L`, the way you would lock the screen. The displays go black; once Accessibility is granted, the physical keyboard and pointer stop responding to anyone at the desk. The session itself stays unlocked, so local AI agents keep taking screenshots, driving browsers and typing. Press `Esc` and everything is back.
-
-macOS Lock Screen (`⌃⌘Q`) cannot do this: it locks the session, and agents lose the screen with it.
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#daily-use">Daily use</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#command-line">CLI</a> ·
+  <a href="#security-model">Security</a>
+</p>
 
 <p align="center">
-  <img src="docs/assets/panel-idle.png" width="324" alt="DeskVeil menu bar panel on first run, light appearance">
+  <strong>Black out every display while your Mac stays unlocked and awake.</strong><br>
+  Press <kbd>⌃⌥L</kbd> when you step away, just like Lock Screen. Your displays go black to protect the panel and your desk privacy, while local AI agents keep taking screenshots, driving browsers, and typing. Press <kbd>Esc</kbd> and everything is back.
+</p>
+
+<p align="center">
+  <a href="#install"><img alt="macOS 26+ Apple silicon" src="https://img.shields.io/badge/macOS-26%2B%20Apple%20silicon-202b43?style=flat&amp;logo=apple&amp;logoColor=white"></a>
+  <a href="https://github.com/Adonis0123/desk-veil/actions/workflows/ci.yml"><img alt="macOS build and tests" src="https://github.com/Adonis0123/desk-veil/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Adonis0123/desk-veil/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Adonis0123/desk-veil?style=flat&amp;color=007aff"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-24736a?style=flat"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg">↓ macOS disk image (.dmg)</a></strong> · macOS 26+ · Apple silicon · <a href="https://github.com/Adonis0123/desk-veil/releases/latest">Release notes</a> · <a href="#install">macOS setup</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/panel-idle.png" width="324" alt="DeskVeil menu bar panel, light appearance">
   <img src="docs/assets/panel-active-dark.png" width="324" alt="DeskVeil menu bar panel while veiled, dark appearance">
 </p>
 
-> **Status: v0.1 source preview.** Core tests pass, the panel renders, and display covers, backlight readback and power assertions were observed on Apple silicon ([docs/facts.md](docs/facts.md)). Long idle-soak, Accessibility input-shield, lock-while-veiled, Touch ID, hotplug and crash-recovery hardware tests are not complete yet. Keep a second shell ready on `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off` the first time you try it.
+macOS Lock Screen (<kbd>⌃⌘Q</kbd>) locks the session and blinds local AI agents. DeskVeil blacks out every screen without locking the session — turning off Apple built-in Mini-LED backlights, showing pure black pixels on external OLEDs, and dimming external LCD backlights to minimum over DDC/CI.
 
 ## Install
 
-Needs macOS 26 or later on Apple silicon.
+Requires **macOS 26 or later** on **Apple silicon**.
 
-**1. Build from source (available now).** Needs only the Command Line Tools (`xcode-select --install`): no Xcode, no other repository, no certificate setup.
+The community build is self-signed and has no Apple notarization. **[Download DeskVeil.dmg](https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg)** (`DeskVeil-<version>.zip` is strictly for in-app updates). Drag **DeskVeil** into **Applications** and open it there. Look for the crossed-out eye icon in your menu bar.
 
-```sh
-git clone https://github.com/Adonis0123/desk-veil.git && cd desk-veil && make install
-```
+**macOS will probably block the download the first time.** The alert says “DeskVeil.dmg” Not Opened and that Apple could not verify it is free of malware. It means Apple has not checked this file, not that malware was found.
 
-This builds, strips local paths, signs and installs `DeskVeil.app` to `/Applications`, links `desk-veil` into `/usr/local/bin` or `/opt/homebrew/bin` (falling back to `~/.local/bin`), and opens the app. `make uninstall` removes both. Options are in [Building from source](#building-from-source).
+1. Click **Done**. The blue **Move to Trash** button deletes the download.
+2. Run `shasum -a 256 ~/Downloads/DeskVeil.dmg` in Terminal and compare all 64 characters with the **DeskVeil.dmg** line in `SHA256SUMS.txt` on the [matching release page](https://github.com/Adonis0123/desk-veil/releases) (or open `Help 安装帮助.html` inside the disk image to check offline). If they differ, delete the file.
+3. If they match and you trust this project, open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** next to `DeskVeil.dmg`, and confirm. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+4. Drag **DeskVeil** into **Applications** and open it from there. If macOS shows the same alert for the app, click **Done** and repeat step 3 for DeskVeil.
 
-**2. Ask your coding agent (available now).** Paste this into Claude Code, Codex or a similar agent:
+**Stop if the alert says the file is damaged, contains malware, or will damage your Mac.** Do not open that copy.
+
+**Automatic updates:** Release builds embed [Sparkle 2](https://sparkle-project.org/) with Ed25519-signed `appcast.xml` verification. Once installed from `DeskVeil.dmg`, future versions download in the background and install in-place with one click (**Restart**), without reopening Terminal or losing Accessibility permission. Updates never interrupt an active veil session.
+
+<a id="ai-install"></a>
+### Install on a Mac with AI
+
+Copy this into Claude Code, Codex, or another assistant. If you get stuck, share only the file name and exact alert wording (remove personal details).
 
 ```text
-Install DeskVeil from source on this Mac (macOS 26+ on Apple silicon with Command Line Tools).
-Clone https://github.com/Adonis0123/desk-veil into a temporary directory, preview with
-`make install ARGS="--dry-run"`, then run `make install` without overwriting any unrelated files
-and remove the temporary clone afterwards. Verify the install with
-`/Applications/DeskVeil.app/Contents/Helpers/desk-veil doctor --json` and show me the output.
-Do not veil the displays and do not change any privacy permission for me; remind me of the
-optional Accessibility step, Control-Option-L to veil, and Esc to reveal.
+Help me install DeskVeil on my Mac and verify a quick Control-Option-L / Esc test.
+Start where I am. Give one action and its expected result, then wait for me.
+If my stage is unknown, just ask what I see. Skip steps I already completed.
+Guide https://raw.githubusercontent.com/Adonis0123/desk-veil/main/install.md
+Use only DeskVeil.dmg from https://github.com/Adonis0123/desk-veil/releases.
+“Apple cannot verify” means neither confirmed malware nor confirmed safety.
+If that alert is open, first suggest Done to keep the file, then wait.
+Check DeskVeil.dmg against that release's SHA256SUMS.txt locally if possible.
+Otherwise show me how. Never guess. Ask only for a public release page or
+version, never temporary download links, full screenshots or my files.
+Stop for unknown origin, mismatch, damage or a threat.
+Never bypass protections, remove quarantine (xattr), or ask for passwords.
+Leave confirmations and Accessibility prompts to me. Ask before changing my Mac.
 ```
 
-### After the first tagged release
-
-Prebuilt packages will appear once `v0.1.0` is tagged:
-
-- **Download (with automatic updates):** `DeskVeil.dmg` from [Releases](https://github.com/Adonis0123/desk-veil/releases) (community-signed, not notarized; use System Settings > Privacy & Security > "Open Anyway" on first launch). Release builds embed [Sparkle 2](https://sparkle-project.org/) with Ed25519-signed `appcast.xml` updates: once installed, future releases download in the background and install with one click (**Restart to Update**) without touching Terminal or losing Accessibility permission. Updates never interrupt an active veil session.
-- **Homebrew:** `brew install --cask adonis0123/tap/desk-veil` (once the tap is published).
+Prefer compiling locally? See [Building from source](#building-from-source) below.
 
 ## Daily use
 
-1. Press `⌃⌥L` when you step away, like Screen Lock.
-2. The Mac stays unlocked and awake and agents keep working. The built-in display's backlight goes to 0 and an external OLED shows pure black, so its pixels are off.
-3. Press `Esc` when you are back.
+1. Press <kbd>⌃⌥L</kbd> when you step away, or set **Auto-Veil** (`1–30 min`) on the main panel so DeskVeil steps in automatically when you leave the desk.
+2. Your Mac stays unlocked and awake and agents keep working. Built-in displays turn off their backlight, external OLEDs show pure black (pixels off), and DDC-capable external LCDs dim to minimum backlight.
+3. Press <kbd>Esc</kbd> when you are back.
 
-DeskVeil lives in the menu bar (the crossed-out eye). Its panel has the same button, a **Start at Login** switch and the shortcut setting. You can also open it from Spotlight: type "DeskVeil".
+DeskVeil lives in the menu bar (the crossed-out eye icon) and automatically follows your macOS language (English / Simplified Chinese). You can also open the panel from Spotlight by typing “DeskVeil”.
 
-The first time, the panel offers one optional step: **Open Accessibility Settings**. With that permission DeskVeil also blocks the physical keyboard and pointer while veiled. Without it the displays still go black.
+The main panel keeps daily controls compact (**Veil Displays**, **Auto-Veil**, and live per-display protection status). Click the top-right gear icon for **Settings**.
 
 | Action | How |
 | --- | --- |
-| Veil | `⌃⌥L`, the menu bar icon, or `desk-veil on` |
-| Reveal | `Esc` |
-| Emergency reveal | Press `⌘` 8 times within 4 seconds, or run `desk-veil off` (or `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`) |
-| Start at login | Menu bar icon, Start at Login |
-| Auto-veil after inactivity | Menu bar icon, Auto-Veil (`Off`, `1–30 min`; ignores AI agent input when Accessibility is granted and pauses during videos/calls) |
-| External LCD backlight dimming | Menu bar icon → Settings → Dim external LCD backlight (DDC `VCP 0x10 = 0`, restored on reveal) |
-| Change the shortcut | Menu bar icon → Settings → Shortcut → Change |
-| Ask for Touch ID on reveal | Menu bar icon → Settings → Require Touch ID to unlock |
-| Automatic updates | Menu bar icon → Settings → Automatic Updates / Check Now (signed release builds) |
-| Get the `desk-veil` command | Menu bar icon → Settings → CLI (`desk-veil`) → Install |
+| Veil | <kbd>⌃⌥L</kbd>, **Veil Displays** in the menu bar panel, or `desk-veil on` |
+| Reveal | <kbd>Esc</kbd> |
+| Emergency reveal | Press <kbd>⌘</kbd> 8 times within 4 seconds, or run `desk-veil off` (or `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`) |
+| Auto-veil after inactivity | Main panel **Auto-Veil** (`Off`, `1–30 min`; ignores AI agent input when Accessibility is granted, pauses during videos/calls, and warns on macOS sleep-timer conflicts) |
+| External LCD backlight dimming | **Settings → Dim external LCD backlight** (on by default; DDC `VCP 0x10 = 0`, restored on reveal or crash) |
+| Block physical input | Main panel **Allow** banner or **Settings → Accessibility → Open** |
+| Change the shortcut | **Settings → Shortcut → Change** |
+| Ask for Touch ID on reveal | **Settings → Require Touch ID to unlock** |
+| Start at login | **Settings → Start at Login** |
+| Automatic updates | **Settings → Automatic Updates** / **Software Update → Check Now** (release DMG builds) |
+| Install the `desk-veil` CLI | **Settings → CLI (desk-veil) → Install** |
 
 ### Permissions
 
 | Permission | Needed for | Without it |
 | --- | --- | --- |
-| Accessibility | Blocking physical input (including accidental `⌃⌘Q`) | The displays still go black, but keys and clicks reach apps behind the cover; the menu says so |
-| Screen Recording (optional) | A self-test that captures still show the desktop | The test is skipped and reported as `unknown` |
+| Accessibility (optional) | Blocking physical keyboard & mouse input (including accidental `⌃⌘Q`) and filtering out synthetic AI input during Auto-Veil | Displays still go black and Auto-Veil still works via HID idle time, but physical keys and clicks reach apps behind the cover |
+| Screen Recording (optional) | Running the self-test that verifies captures still see the desktop | The self-test is skipped and reported as `unknown` |
 
-DeskVeil never asks for a permission by itself. The only request is behind the "Open Accessibility Settings" button.
-
-Without Accessibility, `Esc` is claimed as a global shortcut so that you can still reveal. In that mode DeskVeil cannot tell your `Esc` from one an agent sends.
+DeskVeil never asks for permissions on its own. Accessibility is requested only when you click **Allow** or **Settings → Accessibility → Open**. Without Accessibility, `Esc` is registered as a global shortcut so you can still reveal, though DeskVeil cannot distinguish your `Esc` from a synthetic one.
 
 ## What it does
 
-| Display | Default | What you see |
+| Display | Default behavior | Optical result |
 | --- | --- | --- |
-| Built-in Apple display | Backlight to 0, keyboard backlight held at 0, black cover | Black |
-| External OLED | Black cover | Black, pixels off |
-| External LCD | Black cover + DDC minimum luminance (`VCP 0x10 = 0`, when DDC is available and enabled in Settings) | Black picture with backlight dimmed to minimum (no display disconnect or window drift) |
-| Unknown or virtual | Black cover | Covered, panel type unverified |
+| Built-in Apple display | Backlight to 0, keyboard backlight held at 0, non-opaque black cover | Black (`0 nits`) |
+| External OLED | Non-opaque pure black (`#000000`) cover | Black, pixels off |
+| External LCD | Non-opaque black cover + DDC minimum luminance (`VCP 0x10 = 0`, when DDC is available and enabled in Settings) | Black picture with backlight dimmed to minimum (no display disconnect or window drift) |
+| Unknown or virtual | Non-opaque black cover | Covered, panel type unverified |
 
-- Works with any number of displays. A display that attaches while veiled is covered at once, and mirrored displays are treated as one surface.
-- Screen captures still show the live desktop under the cover, so agents are not blinded.
-- Physical keyboard, pointer, scroll and media-key input is blocked once Accessibility is granted. Synthetic input posted by other processes passes through untouched.
-- **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (verified live against `powerd`), which are designed to block idle display sleep, idle system sleep, screen saver and idle screen lock on AC and battery with the lid open (a long uninterrupted idle soak on macOS 26/27 is not complete yet). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** stop lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input, which hides keystrokes from event taps), Lock hot corners triggered by an agent pointer, or enterprise MDM policies.
-- **Automatic reveal when macOS locks:** If macOS locks, switches users or puts displays to sleep while veiled, DeskVeil immediately reveals and restores brightness, keyboard backlight, cursor and covers, so the macOS Lock Screen stays bright and unlocking returns straight to your desktop. Arming while already locked is refused.
-- Original brightness, keyboard backlight, gamma tables and monitor standby are written to a recovery journal before anything changes. A watchdog process restores them if the app crashes or is killed.
-- If the watchdog cannot be started, DeskVeil changes no hardware and veils with the black covers alone. If it dies during a session, nothing more is darkened until a new one runs. `status` says so in both cases.
-- Two identical monitors are told apart by the port each one is on. If that is not possible, both are covered but neither has its hardware changed, so a saved value can never be restored onto the wrong one.
+- Works with any number of displays. Displays attached while veiled are covered immediately, and mirrored displays are treated as one surface.
+- Screen captures (`ScreenCaptureKit` / `CGWindowListCreateImage`) still see the live desktop under the cover, so AI agents are not blinded.
+- Physical keyboard, pointer, scroll, and media-key input (`PID == 0`) is swallowed once Accessibility is granted, while synthetic input posted by other processes (`PID > 0`) passes untouched.
+- **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (verified live across a continuous 1h20m desktop veil session on AC with active `cua-driver` and browser captures). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** prevent lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input), Lock hot corners, or enterprise MDM policies.
+- **Automatic reveal when macOS locks:** If macOS locks, switches users, or puts displays to sleep while veiled, DeskVeil immediately reveals and restores brightness, keyboard backlight, DDC luminance, cursor, and covers so the Lock Screen stays bright and unlocking lands straight on your desktop. Arming while already locked is refused.
+- **Crash recovery:** Original brightness, keyboard backlight, DDC luminance, gamma tables, and monitor standby are saved to an owner-only recovery journal before any hardware changes. A watchdog helper restores them if the app crashes or is killed; without a running watchdog, DeskVeil falls back to black covers alone.
+- **Identical monitors:** Two monitors of the same model are distinguished by port route. If they cannot be told apart, both are covered without changing hardware so a baseline can never be restored onto the wrong monitor.
 
 ## Command line
 
-`desk-veil` lives in `DeskVeil.app/Contents/Helpers/`. Homebrew and `make install` link it into your `PATH`; after a download, use **Install CLI** in the panel, which links it to `~/.local/bin/desk-veil`.
+`desk-veil` lives in `DeskVeil.app/Contents/Helpers/`. In the menu bar panel, open **Settings → CLI (desk-veil) → Install** to link it into the first writable directory among `/usr/local/bin`, `/opt/homebrew/bin`, or `~/.local/bin`.
 
 ```text
 desk-veil on [--displays all|external|builtin|<id>] [--mode <mode>]
@@ -114,34 +138,32 @@ desk-veil probe [--displays all|external|builtin|<id>] [--mode <mode>] [--live] 
 
 | Command | Effect |
 | --- | --- |
-| `on` | Veils. Starts the app if needed. |
+| `on` | Veils. Starts the app in the background if needed. |
 | `off` | Emergency reveal. If the app is not running, restores hardware from the recovery journal. |
-| `status` | Session state, per-display state and checks. |
-| `displays` | Connected displays, their ids and the backends each supports. Read-only. |
-| `doctor` | Permissions, private-symbol availability and recovery state. Read-only, never prompts. |
-| `probe` | Checks that a mode can run on each display. Reads DDC values but changes nothing. Exits 4 when no display is connected or the selection is empty. |
-| `probe --live` | Veils for 2 seconds through the running app, then reveals and reports. |
+| `status` | Session state, per-display state, and checks. |
+| `displays` | Connected displays, opaque ids, and supported backends. Read-only. |
+| `doctor` | Permissions, private-symbol availability, and recovery state. Read-only, never prompts. |
+| `probe` | Checks whether a mode can run on each display without changing state. Exits 4 on empty selection. |
+| `probe --live` | Veils for 2 seconds through the running app, then reveals and reports measured state. |
 
 | Mode | Effect | Notes |
 | --- | --- | --- |
 | `auto` | Table above | Default |
 | `overlay` | Black cover only | Works everywhere |
 | `brightness` | Backlight to 0 plus cover | Displays macOS can dim |
-| `gamma` | All-zero transfer table plus cover | **Experimental.** Restored per display from a saved table; see Known issues for identical monitors |
-| `ddc-standby` | DDC/CI standby (`0xD6 = 4`) plus cover | **Experimental.** External monitors, opt-in. Default `auto` already turns OLED pixels off via the black cover without DDC standby. Only sent to a monitor that reports itself powered on; rolled back on detected layout shifts. |
+| `gamma` | All-zero transfer table plus cover | **Experimental.** Restored per display from saved table |
+| `ddc-standby` | DDC/CI standby (`0xD6 = 4`) plus cover | **Experimental.** External monitors, opt-in. Rolled back on topology drift. Never writes `0xD6 = 5` (hard off). |
 
-`--mode` falls back to `auto` on displays that cannot run it. `--mode-for` is strict and fails instead. `--mode-for <id>=auto` keeps one display on its default while `--mode` applies to the rest.
+`--mode` falls back to `auto` on displays that cannot run it; `--mode-for` is strict and fails instead. `--mode-for <id>=auto` keeps one display on its default while `--mode` applies to the rest.
 
-A second `on` while veiled succeeds only if it asks for what is already running. One that asks for other displays, another mode or `--require-auth` is refused with exit 8; run `desk-veil off` first.
-
-With `--json`, every command prints one object that follows [docs/schema/response.v1.schema.json](docs/schema/response.v1.schema.json). Check `ready`, not only the exit code: `ready` is true only when every display is veiled, input is blocked, the Mac is held awake and the watchdog is alive.
+With `--json`, every command prints one object matching [docs/schema/response.v1.schema.json](docs/schema/response.v1.schema.json). Check `ready`, not only the exit code: `ready` is true only when every display is veiled, input is blocked, the Mac is held awake, and the watchdog is alive.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Done |
 | 2 | Invalid arguments |
 | 3 | A permission or owner action is missing |
-| 4 | Unsupported display, mode or selection |
+| 4 | Unsupported display, mode, or selection |
 | 5 | Authentication failed |
 | 6 | Veiled but degraded |
 | 7 | A restore is pending |
@@ -150,28 +172,25 @@ With `--json`, every command prints one object that follows [docs/schema/respons
 
 ## Security model
 
-DeskVeil is a privacy screen, not a lock.
+DeskVeil is a privacy and panel-protection screen, not a security lock.
 
-- The session is unlocked the whole time. Anything with access to it, over SSH, screen sharing or a local agent, works as usual. That is the point.
-- By default one `Esc` reveals. Anyone at the keyboard can do it.
-- "Require Touch ID to Unlock" (`--require-auth`, **experimental**) makes `Esc` ask for Touch ID or your password. The emergency sequence (`⌘` 8 times) and `desk-veil off` skip that prompt on purpose, so a broken sensor cannot lock you out. Someone who knows the sequence can use it too.
-- While the prompt is up, its display stays black except for the prompt itself, and every other display stays veiled. The display gets its backlight back for that time so the prompt can be read, and the prompt is only asked for once that has worked. Physical keys stay blocked until the prompt itself is on screen. Known limitations in v0.1: prompt window detection polls every 100 ms (narrow visual/activation race) and a retry after a failed monitor wake is not fully hardened; see Known issues below and [docs/facts.md](docs/facts.md).
-- The emergency sequence needs the Accessibility permission. Without it, the menu names `desk-veil off` as the way out.
-- For protection against a person at your desk, lock the Mac.
-- An LCD backlight stays on behind a black picture. The output reports this as `content-only`.
-- The CLI talks to the app over a Unix socket in an owner-only directory, with a peer uid check. There is no network listener.
-- State lives in `~/Library/Application Support/DeskVeil/` (directory `0700`, files `0600`). Output and logs contain display model names and opaque ids, never serial numbers.
+- The session stays unlocked the whole time so local agents, SSH, and screen sharing keep working.
+- By default one `Esc` reveals. Anyone at the keyboard can press it.
+- **Settings → Require Touch ID to unlock** (`--require-auth`, **experimental**) makes `Esc` ask for Touch ID or your password. The emergency sequence (`⌘` 8 times) and `desk-veil off` intentionally bypass that prompt so a broken sensor cannot lock you out.
+- For true security against someone at your desk, lock your Mac (`⌃⌘Q`).
+- The CLI talks to the app over a Unix domain socket in an owner-only directory (`0700`) with a peer `uid` check; there is no network listener.
+- State lives in `~/Library/Application Support/DeskVeil/` (`0700` dir, `0600` files). Logs and JSON output contain display model names and opaque hashes, never serial numbers.
 
-DeskVeil uses private macOS interfaces for backlight, keyboard backlight and DDC. They are resolved at run time; if one disappears in a macOS update, `desk-veil doctor` reports it and the black cover keeps working.
+DeskVeil resolves private macOS display/backlight/DDC symbols at runtime. If an interface changes in a future macOS update, `desk-veil doctor` reports it and the black cover continues to work.
 
 ## Known issues & experimental options
 
-The default `auto` mode (built-in backlight to 0 + non-opaque black covers on all displays) avoids DDC and gamma writes. The following opt-in features are marked **experimental** in v0.1 source preview:
+Default `auto` mode uses built-in backlight dimming, non-opaque pure black covers, and optional DDC minimum luminance (`VCP 0x10 = 0`, never disconnecting DisplayPort/HDMI) for external LCDs; it never sends DDC standby (`0xD6 = 4`) or gamma writes unless explicitly requested. The following opt-in options remain **experimental**:
 
-- `--mode ddc-standby`: endpoint binding, replacement-monitor fallback wake, and failed-write quarantine still have edge cases on rapid hotplug; prefer default `auto` (OLED pixels are already off under pure black).
-- `--require-auth` / "Require Touch ID to Unlock": prompt-cutout polling runs at 100 ms and retry handling after a failed DDC wake is still being hardened; unverified on real hardware.
-- `--mode gamma` on two identical monitors without distinct port routes: recovery-only discovery can discard twin ambiguity after a hotplug.
-- Long idle-soak (>20 min AC / >2 min battery), live Accessibility input tap, lock-while-veiled on real displays, and Gatekeeper DMG verification are not complete yet.
+- `--mode ddc-standby`: rapid hotplug quarantine and replacement-monitor fallback wake still have edge cases; default `auto` already turns off OLED pixels and dims DDC LCDs without risking HPD disconnects.
+- `--require-auth` / **Require Touch ID to unlock**: prompt-cutout polling runs at 100 ms and retry handling after a failed DDC wake is still being hardened; unverified on real hardware.
+- `--mode gamma` on two identical monitors without distinct port routes: recovery-only discovery can lose twin ambiguity after a hotplug.
+- Hardware verification status is recorded in [docs/facts.md](docs/facts.md). Built-in backlight dimming, OLED pure-black cover capture pass-through, external LCD DDC `0x10 = 0` dimming/restore, and a 1h20m AC desktop soak with live AI automation have been observed on macOS 27.2.1; battery-mode long soak and Touch ID prompt cutout remain unverified.
 
 ## How it works
 
@@ -189,59 +208,57 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `VeilCore` | Decisions without hardware: display identity, strategy, session state, input policy, DDC policy, recovery journal |
-| `VeilProtocol` | CLI arguments, JSON schema v1, Unix socket |
-| `VeilHardware` | Backlight, keyboard backlight, gamma, DDC, power assertions, restore |
-| `VeilMac` | Covers, hotplug, input shield, shortcuts, authentication |
-| `DeskVeil` | Menu bar app |
-| `desk-veil` | CLI and watchdog. Never creates an `NSApplication`. |
+| `VeilCore` | Hardware-free logic: display identity, strategy, session reducer, auto-veil policy, input policy, DDC policy, recovery journal |
+| `VeilProtocol` | CLI parser, JSON schema v1, Unix socket |
+| `VeilHardware` | Backlight, keyboard backlight, gamma, DDC, power assertions, restorer |
+| `VeilMac` | Non-opaque covers, hotplug observer, input shield, idle auto-veil monitor, shortcuts, authentication |
+| `DeskVeil` | Bilingual menu bar app + Sparkle 2 updater |
+| `desk-veil` | Headless CLI and crash-recovery watchdog (never creates an `NSApplication`) |
 
-Two details worth knowing:
+Two key mechanisms:
 
-- **The cover is a non-opaque window filled with black.** An opaque window excluded from capture makes macOS return black screenshots of external displays. See F-01 and F-02 in [docs/facts.md](docs/facts.md).
-- **Input is sorted by sender.** Hardware events carry process id 0 and are swallowed. Events posted by a process carry its pid and pass through.
+- **Non-opaque pure-black covers:** An opaque window excluded from capture makes macOS return black screenshots on external displays; a non-opaque clear window filled with `#000000` stays visually pitch black while screen captures see the live desktop beneath (see F-01 / F-02 in [docs/facts.md](docs/facts.md)).
+- **Sender-PID input filtering:** Physical HID events carry `PID == 0` and are swallowed; synthetic events posted by AI agents carry `PID > 0` and pass straight through.
 
 ## Building from source
 
+Requires macOS 26+ on Apple silicon and Command Line Tools (`xcode-select --install`, no Xcode needed). SwiftPM fetches [Sparkle](https://github.com/sparkle-project/Sparkle) automatically.
+
 ```sh
-make install     # build, sign, install DeskVeil.app and link desk-veil
-make uninstall   # quit DeskVeil, remove the app and the link
-make test        # core invariant tests
+git clone https://github.com/Adonis0123/desk-veil.git
+cd desk-veil
+make install     # build, strip local paths, sign, install DeskVeil.app and link desk-veil
+make uninstall   # quit DeskVeil, remove the app and CLI symlink
+make test        # core invariant unit tests
 make build       # release binaries in build/bin.noindex/
 make clean
 ```
 
-`make install` runs `scripts/install.sh`. Pass options through `ARGS`:
-
-```sh
-make install ARGS="--app-dir $HOME/Applications --no-launch"
-```
+`make install` runs `scripts/install.sh` (pass options via `ARGS`, e.g. `make install ARGS="--app-dir $HOME/Applications --no-launch"`):
 
 | Option | Effect |
 | --- | --- |
-| `--app-dir <dir>` | Where `DeskVeil.app` goes. Default `/Applications`. |
-| `--bin-dir <dir>` | Where `desk-veil` is linked. Default `/usr/local/bin` or `/opt/homebrew/bin` if writable, otherwise `~/.local/bin`. |
-| `--sign <identity>` | Signing identity, or `-` for ad-hoc. Default: `$DESKVEIL_SIGN_IDENTITY`, then a `DeskVeil Self-Signed Code Signing` certificate if the keychain has one, then ad-hoc. |
-| `--no-launch` | Do not open the app afterwards. |
-| `--dry-run` | Print the steps and change nothing. |
+| `--app-dir <dir>` | Target directory for `DeskVeil.app` (default `/Applications`). |
+| `--bin-dir <dir>` | Directory for the `desk-veil` symlink (default first writable of `/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`). |
+| `--sign <identity>` | Signing identity, or `-` for ad-hoc (default: `$DESKVEIL_SIGN_IDENTITY`, local `DeskVeil Self-Signed Code Signing` cert if present, else `-`). |
+| `--no-launch` | Install without launching the app. |
+| `--dry-run` | Print planned steps without changing anything. |
 
-`scripts/uninstall.sh` takes `--app-dir`, `--bin-dir`, `--dry-run` and `--purge-state`, which also removes the settings in `~/Library/Application Support/DeskVeil`.
+Source builds without maintainer Sparkle keys run cleanly with in-app updates disabled (showing a **Releases** button in Settings). macOS ties Accessibility permission to the code signature, so ad-hoc rebuilds require re-granting Accessibility unless signed with a stable `--sign` identity.
 
-macOS ties the Accessibility permission to the signature. An ad-hoc build works, but macOS asks for the permission again after each rebuild. A stable identity passed with `--sign` keeps it.
+`scripts/uninstall.sh` supports `--app-dir`, `--bin-dir`, `--dry-run`, and `--purge-state` (which also removes `~/Library/Application Support/DeskVeil`).
 
 ### Releases (maintainers)
 
-Releases are built with [macos-app-kit](https://github.com/Adonis0123/macos-app-kit), which reads `.agents/macos-app.json`: `macos-dev.py bundle` assembles and signs the app, and `macos-release.py prepare-release` produces `DeskVeil.dmg`, the ZIP, `SHA256SUMS.txt` and the Homebrew cask rendered from `Casks/desk-veil.rb.tmpl`. Users never need the kit.
-
-`.github/workflows/ci.yml` runs the tests, `shellcheck` and a release build on `macos-26`. `.github/workflows/release.yml` is a skeleton that drafts a GitHub Release from a `v*` tag; it stays off until `ENABLE_CI_RELEASE=true` and the signing secrets are configured. Note that on a private repository, macOS hosted runners consume GitHub Actions minutes at the macOS multiplier.
+Community releases are packaged and signed locally with [macos-app-kit](https://github.com/Adonis0123/macos-app-kit) reading `.agents/macos-app.json`: `macos-dev.py bundle` assembles and signs `DeskVeil.app` with `DESKVEIL_SPARKLE_PUBLIC_KEY`, and `macos-release.py` builds the styled `DeskVeil.dmg` (with `packaging/dmg/` background & offline `Help 安装帮助.html`), `DeskVeil-<version>.zip`, Ed25519-signed `appcast.xml`, `SHA256SUMS.txt`, and reference `desk-veil.rb`. Users never need the kit.
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) first. It lists the invariants that keep displays recoverable. Measured behaviour goes into [docs/facts.md](docs/facts.md) before code relies on it.
+Read [AGENTS.md](AGENTS.md) first for the hardware recovery invariants. Measured macOS behavior goes into [docs/facts.md](docs/facts.md) before code relies on it.
 
 ## Acknowledgments
 
-Apple Silicon DDC/CI I2C framing draws on the protocol documented by [m1ddc](https://github.com/waydabber/m1ddc) (MIT).
+Apple Silicon DDC/CI I2C framing draws on [m1ddc](https://github.com/waydabber/m1ddc) (MIT).
 
 ## License
 

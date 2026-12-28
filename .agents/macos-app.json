@@ -92,7 +92,14 @@
   },
   "packaging": {
     "dmg": {
-      "includeOfflineGuide": true
+      "windowWidth": 640,
+      "windowHeight": 544,
+      "appIconPos": [160, 146],
+      "appsLinkPos": [480, 146],
+      "guidePos": [110, 384],
+      "includeOfflineGuide": true,
+      "guideName": "Help 安装帮助.html",
+      "artworkCommand": ["sh", "scripts/dmg-artwork.sh"]
     },
     "homebrewCask": {
       "enabled": true,

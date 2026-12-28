@@ -196,11 +196,11 @@ if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGE/Contents/Frameworks/Sparkle.framework" ]
 fi
 run codesign --force --sign "$IDENTITY" --options runtime "$STAGE/Contents/Helpers/$CLI_NAME"
 MAIN_ENTITLEMENTS=""
-if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGE/Contents/Frameworks/Sparkle.framework" ] && [ "$IDENTITY" != "-" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGE/Contents/Frameworks/Sparkle.framework" ]; then
     case "$IDENTITY" in
         "Developer ID Application:"*) ;;
         *)
-            # Self-signed community builds with hardened runtime need this to load bundled Sparkle.framework.
+            # Community and ad-hoc builds with hardened runtime need this to load bundled Sparkle.framework.
             MAIN_ENTITLEMENTS="build/install.noindex/community.entitlements.plist"
             cat > "$MAIN_ENTITLEMENTS" <<'ENT'
 <?xml version="1.0" encoding="UTF-8"?>

@@ -1,5 +1,5 @@
 # Rendered by macos-app-kit's `prepare-release` (see packaging.homebrewCask.template in .agents/macos-app.json).
-# The caveats are written out here instead of using the kit's generated block. Drop them once releases are notarized.
+# Community build caveats follow Apple's official "Open Anyway" guidance (never bypass Gatekeeper with xattr).
 cask "__TOKEN__" do
   version "__VERSION__"
   sha256 "__SHA256__"
@@ -20,17 +20,21 @@ __LIVECHECK_BLOCK__  depends_on macos: __DEPENDS_ON_MACOS__
   zap trash: [
     "~/Library/Application Support/__APP_NAME__/config.json",
     "~/Library/Application Support/__APP_NAME__/control.sock",
+    "~/Library/Application Support/__APP_NAME__/display-map.json",
+    "~/Library/Application Support/__APP_NAME__/recovery.lock",
     "~/Library/Caches/__BUNDLE_ID__",
     "~/Library/HTTPStorages/__BUNDLE_ID__",
     "~/Library/Preferences/__BUNDLE_ID__.plist",
   ]
 
   caveats <<~EOS
-    __APP_NAME__ is a community build: signed with the project's own certificate, not notarized by Apple.
-    If macOS blocks the first launch, open System Settings > Privacy & Security and click "Open Anyway".
-    If you trust this copy, you can instead clear the quarantine flag:
-      xattr -dr com.apple.quarantine "#{appdir}/__APP_NAME__.app"
+    __APP_NAME__ is a self-signed community build without Apple notarization.
+    If macOS blocks the first launch:
+      1. Click "Done" (do not click "Move to Trash").
+      2. Open System Settings > Privacy & Security and click "Open Anyway"
+         (Apple guide: https://support.apple.com/en-us/102445).
+      3. Stop immediately if macOS warns that the file is damaged or harmful.
 
-    Veil with Control-Option-L, reveal with Esc. The desk-veil command is linked into your PATH.
+    Veil with Control-Option-L, reveal with Esc. The desk-veil CLI is linked into your PATH.
   EOS
 end

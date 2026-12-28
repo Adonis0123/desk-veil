@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeskVeil · First Launch Help / 首次打开帮助</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #181a1f;
+      --muted: #5a6270;
+      --border: rgba(0, 0, 0, 0.09);
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.11);
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.12);
+      --danger: #b91c1c;
+      --danger-soft: rgba(185, 28, 28, 0.10);
+      --code: #eef1f5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14161a;
+        --card: #1d2026;
+        --text: #f3f4f6;
+        --muted: #a1a8b5;
+        --border: rgba(255, 255, 255, 0.10);
+        --accent: #3b9eff;
+        --accent-soft: rgba(59, 158, 255, 0.16);
+        --ok: #4ade80;
+        --ok-soft: rgba(74, 222, 128, 0.14);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.14);
+        --code: #272b33;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.58;
+      padding: 28px 20px 52px;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 13.5px; margin: 4px 0 0; }
+    .lang-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    h2 { font-size: 16px; margin: 0 0 10px; }
+    ol, ul { margin: 6px 0 0; padding-left: 20px; }
+    li { margin: 6px 0; }
+    .warn {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 13.5px;
+      font-weight: 500;
+      margin-top: 12px;
+    }
+    .cta {
+      display: inline-block;
+      margin-top: 10px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    code, kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      background: var(--code);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+    .dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+    .hash-out {
+      margin-top: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      word-break: break-all;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--code);
+      display: none;
+    }
+    .hash-out.ok { background: var(--ok-soft); color: var(--ok); }
+    .hash-out.bad { background: var(--danger-soft); color: var(--danger); }
+    input[type="text"] {
+      width: 100%;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+    }
+    [data-lang="zh"] { display: none; }
+    body.zh [data-lang="en"] { display: none; }
+    body.zh [data-lang="zh"] { display: block; }
+    body.zh span[data-lang="zh"], body.zh a[data-lang="zh"] { display: inline; }
+    span[data-lang="en"], a[data-lang="en"] { display: inline; }
+    body.zh span[data-lang="en"], body.zh a[data-lang="en"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>DeskVeil · <span data-lang="en">First Launch Help</span><span data-lang="zh">首次打开帮助</span></h1>
+        <p class="sub" data-lang="en">Offline guide · Self-signed community build for macOS 26+ (Apple silicon)</p>
+        <p class="sub" data-lang="zh">离线指引 · 社区自签名版本 · 适用于 macOS 26+（Apple 芯片）</p>
+      </div>
+      <button class="lang-btn" id="toggleLang" type="button">中文 / EN</button>
+    </header>
+
+    <div class="card">
+      <h2 data-lang="en">1. If macOS says “Apple could not verify DeskVeil”</h2>
+      <h2 data-lang="zh">1. 如果 macOS 提示“Apple 无法验证 DeskVeil”</h2>
+      <p data-lang="en">This community build is self-signed and not notarized by Apple. That alert means Apple has not checked the file — it does not mean malware was found.</p>
+      <p data-lang="zh">社区版由开发者自签名，未经 Apple 公证。该提示表示 Apple 没有检查过此文件，并不代表检出了恶意软件。</p>
+      <ol data-lang="en">
+        <li>Click <strong>Done</strong>. Never click the blue <strong>Move to Trash</strong> button.</li>
+        <li>Verify the file's SHA-256 below against <code>SHA256SUMS.txt</code> on <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a>.</li>
+        <li>If the hash matches and you trust this build, open <strong>System Settings → Privacy &amp; Security</strong>, scroll to <strong>Security</strong>, and click <strong>Open Anyway</strong> (<a href="https://support.apple.com/en-us/102445">Apple Support guide</a>).</li>
+        <li>Drag <strong>DeskVeil.app</strong> into <strong>Applications</strong> and open it from there.</li>
+      </ol>
+      <ol data-lang="zh">
+        <li>点击<strong>「完成」（Done）</strong>，切勿点击蓝色的<strong>「移到废纸篓」</strong>。</li>
+        <li>在下方离线核对 <code>DeskVeil.dmg</code> 的 SHA-256，并与 <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a> 同版本的 <code>SHA256SUMS.txt</code> 逐字比对。</li>
+        <li>校验一致且信任本项目时，打开<strong>系统设置 → 隐私与安全性</strong>，向下滚到「安全性」，点击<strong>「仍要打开」</strong>（<a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>）。</li>
+        <li>将 <strong>DeskVeil.app</strong> 拖入<strong>「应用程序」</strong>文件夹，再从那里启动。</li>
+      </ol>
+      <a class="cta" href="x-apple.systempreferences:com.apple.preference.security?Privacy_Security">
+        <span data-lang="en">Open Privacy &amp; Security</span>
+        <span data-lang="zh">打开隐私与安全性设置</span>
+      </a>
+      <div class="warn" data-lang="en">Stop immediately if macOS says the file is damaged, contains malware, or will harm your Mac — delete that copy and do not open it.</div>
+      <div class="warn" data-lang="zh">如果系统提示文件已损坏、包含恶意软件或会损坏电脑，请立即停止并删除该文件，切勿打开。</div>
+    </div>
+
+    <div class="card">
+      <h2 data-lang="en">2. Offline SHA-256 verifier (runs locally in your browser)</h2>
+      <h2 data-lang="zh">2. 离线 SHA-256 校验工具（完全在本地浏览器计算）</h2>
+      <input id="expectedHash" type="text" placeholder="Optional: paste 64-char SHA-256 from SHA256SUMS.txt / 可选：粘贴 SHA256SUMS.txt 中的 64 位哈希">
+      <div class="dropzone" id="dropzone">
+        <span data-lang="en">Drop <code>DeskVeil.dmg</code> here or click to select</span>
+        <span data-lang="zh">将 <code>DeskVeil.dmg</code> 拖到这里，或点击选择文件</span>
+        <input id="fileInput" type="file" hidden>
+      </div>
+      <div class="hash-out" id="hashOut"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-lang="en">3. Quick start after opening DeskVeil</h2>
+      <h2 data-lang="zh">3. 打开后的快速上手</h2>
+      <ul data-lang="en">
+        <li>Look for the crossed-out eye icon in the top menu bar.</li>
+        <li>Press <kbd>⌃⌥L</kbd> to veil all displays (your Mac stays unlocked and awake so local AI agents keep working). Press <kbd>Esc</kbd> to reveal.</li>
+        <li><strong>Optional Accessibility:</strong> Click <strong>Allow</strong> in the DeskVeil panel to block physical keyboard &amp; mouse input while veiled (and ignore AI input for Auto-Veil).</li>
+        <li><strong>CLI &amp; Auto-Updates:</strong> Open the gear icon (<strong>Settings</strong>) to install the <code>desk-veil</code> CLI, set Auto-Veil (1–30 min), or check for signed in-app updates.</li>
+      </ul>
+      <ul data-lang="zh">
+        <li>在屏幕顶部菜单栏找到“划掉的眼睛”图标。</li>
+        <li>按 <kbd>⌃⌥L</kbd> 一键黑屏护屏（Mac 保持解锁与唤醒，本机 AI 照常截屏操作），按 <kbd>Esc</kbd> 立刻恢复。</li>
+        <li><strong>可选辅助功能授权：</strong>在面板顶部点<strong>「去授权」</strong>，黑屏期间即可屏蔽物理键鼠误触，并让自动黑屏忽略 AI 合成输入。</li>
+        <li><strong>命令行与自动更新：</strong>点右上角齿轮进入<strong>「设置」</strong>，可一键安装 <code>desk-veil</code> 命令、配置无操作自动黑屏（1–30 分钟）与检查应用内自动更新。</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const isZh = (navigator.language || "").toLowerCase().startsWith("zh");
+    if (isZh) document.body.classList.add("zh");
+    document.getElementById("toggleLang").addEventListener("click", () => {
+      document.body.classList.toggle("zh");
+    });
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const hashOut = document.getElementById("hashOut");
+    const expectedInput = document.getElementById("expectedHash");
+    let lastHash = "";
+
+    function renderResult() {
+      if (!lastHash) return;
+      const expected = expectedInput.value.trim().toLowerCase().split(/\s+/)[0] || "";
+      hashOut.style.display = "block";
+      hashOut.className = "hash-out";
+      if (!expected) {
+        hashOut.textContent = "SHA-256: " + lastHash;
+      } else if (expected === lastHash) {
+        hashOut.classList.add("ok");
+        hashOut.textContent = "MATCH / 校验一致: " + lastHash;
+      } else {
+        hashOut.classList.add("bad");
+        hashOut.textContent = "MISMATCH / 不一致 — got: " + lastHash;
+      }
+    }
+
+    async function hashFile(file) {
+      hashOut.style.display = "block";
+      hashOut.className = "hash-out";
+      hashOut.textContent = "Calculating SHA-256… / 正在计算…";
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      lastHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      renderResult();
+    }
+
+    expectedInput.addEventListener("input", renderResult);
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => { if (fileInput.files[0]) hashFile(fileInput.files[0]); });
+    dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("over"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("over"));
+    dropzone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropzone.classList.remove("over");
+      if (e.dataTransfer.files[0]) hashFile(e.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>

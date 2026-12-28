@@ -43,7 +43,7 @@ struct PanelState: Equatable {
     /// Whether `desk-veil` is reachable from a shell. True until the installed app has looked.
     var commandLineInstalled = true
     var commandLineInstallAvailable = false
-    var appVersion = "0.1.0"
+    var appVersion = "0.1.1"
     var updateChannel: UpdateChannel = .local
     var canCheckForUpdates = false
     var automaticUpdates = false
