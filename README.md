@@ -9,8 +9,8 @@ Step away and press `⌃⌥L`, the way you would lock the screen. The displays g
 macOS Lock Screen (`⌃⌘Q`) cannot do this: it locks the session, and agents lose the screen with it.
 
 <p align="center">
-  <img src="docs/assets/panel-idle.png" width="340" alt="DeskVeil menu bar panel on first run, light appearance">
-  <img src="docs/assets/panel-active-dark.png" width="340" alt="DeskVeil menu bar panel while veiled, dark appearance">
+  <img src="docs/assets/panel-idle.png" width="324" alt="DeskVeil menu bar panel on first run, light appearance">
+  <img src="docs/assets/panel-active-dark.png" width="324" alt="DeskVeil menu bar panel while veiled, dark appearance">
 </p>
 
 > **Status: v0.1 source preview.** Core tests pass, the panel renders, and display covers, backlight readback and power assertions were observed on Apple silicon ([docs/facts.md](docs/facts.md)). Long idle-soak, Accessibility input-shield, lock-while-veiled, Touch ID, hotplug and crash-recovery hardware tests are not complete yet. Keep a second shell ready on `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off` the first time you try it.
@@ -62,10 +62,12 @@ The first time, the panel offers one optional step: **Open Accessibility Setting
 | Reveal | `Esc` |
 | Emergency reveal | Press `⌘` 8 times within 4 seconds, or run `desk-veil off` (or `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`) |
 | Start at login | Menu bar icon, Start at Login |
-| Change the shortcut | Menu bar icon, Shortcut, Change |
-| Ask for Touch ID on reveal | Menu bar icon, Require Touch ID to Unlock |
-| Automatic updates | Menu bar icon, Automatic Updates / Check for Updates (signed release builds) |
-| Get the `desk-veil` command | Menu bar icon, Install CLI (shown only when the command is not linked yet) |
+| Auto-veil after inactivity | Menu bar icon, Auto-Veil (`Off`, `1–30 min`; ignores AI agent input when Accessibility is granted and pauses during videos/calls) |
+| External LCD backlight dimming | Menu bar icon → Settings → Dim external LCD backlight (DDC `VCP 0x10 = 0`, restored on reveal) |
+| Change the shortcut | Menu bar icon → Settings → Shortcut → Change |
+| Ask for Touch ID on reveal | Menu bar icon → Settings → Require Touch ID to unlock |
+| Automatic updates | Menu bar icon → Settings → Automatic Updates / Check Now (signed release builds) |
+| Get the `desk-veil` command | Menu bar icon → Settings → CLI (`desk-veil`) → Install |
 
 ### Permissions
 
@@ -84,7 +86,7 @@ Without Accessibility, `Esc` is claimed as a global shortcut so that you can sti
 | --- | --- | --- |
 | Built-in Apple display | Backlight to 0, keyboard backlight held at 0, black cover | Black |
 | External OLED | Black cover | Black, pixels off |
-| External LCD | Black cover | Black picture, the backlight stays on |
+| External LCD | Black cover + DDC minimum luminance (`VCP 0x10 = 0`, when DDC is available and enabled in Settings) | Black picture with backlight dimmed to minimum (no display disconnect or window drift) |
 | Unknown or virtual | Black cover | Covered, panel type unverified |
 
 - Works with any number of displays. A display that attaches while veiled is covered at once, and mirrored displays are treated as one surface.

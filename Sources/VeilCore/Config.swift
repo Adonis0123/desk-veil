@@ -48,18 +48,26 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var kinds: [String: DisplayKind]
     /// Set once the panel has opened by itself after the first launch, so it never does again.
     public var hasShownOnboarding: Bool
+    /// Automatically veil after a period without physical keyboard or pointer input.
+    public var idleVeil: IdleVeilConfig
+    /// Lower external LCD backlight luminance to 0 via DDC/CI VCP 0x10 while veiled and restore on reveal.
+    public var dimExternalLCD: Bool
 
     public init(
         hotkey: Hotkey = .standard, requireAuth: Bool = false, kinds: [String: DisplayKind] = [:],
-        hasShownOnboarding: Bool = false
+        hasShownOnboarding: Bool = false, idleVeil: IdleVeilConfig = IdleVeilConfig(), dimExternalLCD: Bool = true
     ) {
         self.hotkey = hotkey
         self.requireAuth = requireAuth
         self.kinds = kinds
         self.hasShownOnboarding = hasShownOnboarding
+        self.idleVeil = idleVeil
+        self.dimExternalLCD = dimExternalLCD
     }
 
-    private enum CodingKeys: String, CodingKey { case hotkey, requireAuth, kinds, hasShownOnboarding }
+    private enum CodingKeys: String, CodingKey {
+        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +76,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         kinds = try container.decodeIfPresent([String: DisplayKind].self, forKey: .kinds) ?? [:]
         // Absent in files written before the key existed.
         hasShownOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasShownOnboarding) ?? false
+        idleVeil = try container.decodeIfPresent(IdleVeilConfig.self, forKey: .idleVeil) ?? IdleVeilConfig()
+        dimExternalLCD = try container.decodeIfPresent(Bool.self, forKey: .dimExternalLCD) ?? true
         if !hotkey.isUsable { hotkey = .standard }
     }
 }

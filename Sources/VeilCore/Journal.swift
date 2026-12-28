@@ -32,6 +32,8 @@ public struct DisplayObligation: Codable, Equatable, Sendable {
     public var gamma: GammaTable?
     /// The monitor was powered on when DeskVeil sent it to standby, so it is owed a power-on.
     public var ddcStandby: Bool
+    /// Original DDC VCP 0x10 luminance (1...100) before DeskVeil dimmed an external LCD to 0.
+    public var ddcLuminance: UInt16?
     /// The display was unreachable at the last restore attempt, so the debt carries over.
     public var pending: Bool
     /// The port the display was on when its baselines were taken. It tells identical monitors apart and still
@@ -39,18 +41,19 @@ public struct DisplayObligation: Codable, Equatable, Sendable {
     public var route: String?
 
     public init(fingerprint: DisplayFingerprint, name: String, brightness: Float? = nil, gamma: GammaTable? = nil,
-                ddcStandby: Bool = false, pending: Bool = false, route: String? = nil) {
+                ddcStandby: Bool = false, ddcLuminance: UInt16? = nil, pending: Bool = false, route: String? = nil) {
         self.fingerprint = fingerprint
         self.name = name
         self.brightness = brightness
         self.gamma = gamma
         self.ddcStandby = ddcStandby
+        self.ddcLuminance = ddcLuminance
         self.pending = pending
         self.route = route
     }
 
     public var isEmpty: Bool {
-        brightness == nil && gamma == nil && !ddcStandby
+        brightness == nil && gamma == nil && !ddcStandby && ddcLuminance == nil
     }
 
     private func sharesModel(with display: DisplaySnapshot) -> Bool {
@@ -205,6 +208,7 @@ public struct RecoveryJournal: Codable, Equatable, Sendable {
                     && (owed.brightness == nil || mine.brightness == owed.brightness)
                     && (owed.gamma == nil || mine.gamma == owed.gamma)
                     && (!owed.ddcStandby || mine.ddcStandby)
+                    && (owed.ddcLuminance == nil || mine.ddcLuminance == owed.ddcLuminance)
             }
         }
     }
@@ -231,6 +235,17 @@ public struct RecoveryJournal: Codable, Equatable, Sendable {
         displays.removeAll(where: \.isEmpty)
     }
 
+    public mutating func recordDDCLuminance(_ value: UInt16, for display: DisplaySnapshot) {
+        withObligation(display) { if $0.ddcLuminance == nil { $0.ddcLuminance = value } }
+    }
+
+    public mutating func clearDDCLuminance(fingerprint: DisplayFingerprint, route: String?) {
+        for index in displays.indices where displays[index].fingerprint == fingerprint && displays[index].route == route {
+            displays[index].ddcLuminance = nil
+        }
+        displays.removeAll(where: \.isEmpty)
+    }
+
     public mutating func recordKeyboard(id: UInt64, brightness: Float) {
         if keyboard == nil { keyboard = KeyboardObligation(keyboardID: id, brightness: brightness) }
     }
@@ -249,6 +264,9 @@ public struct RecoveryJournal: Codable, Equatable, Sendable {
                 throw JournalError.malformed("display.brightness")
             }
             if let gamma = display.gamma, !gamma.isValid { throw JournalError.malformed("display.gamma") }
+            if let luminance = display.ddcLuminance, luminance > 100 {
+                throw JournalError.malformed("display.ddcLuminance")
+            }
         }
     }
 
@@ -471,6 +489,10 @@ public struct JournalLedger: Sendable {
         obligation(for: display)?.ddcStandby == true
     }
 
+    public func permitsDDCLuminance(on display: DisplaySnapshot) -> Bool {
+        obligation(for: display)?.ddcLuminance != nil
+    }
+
     public func permitsKeyboard(id: UInt64) -> Bool {
         committed?.keyboard?.keyboardID == id
     }
@@ -485,6 +507,7 @@ public enum RestoreAction: Equatable, Sendable {
     case gamma(cgID: UInt32, fingerprint: DisplayFingerprint, table: GammaTable)
     /// `cgID` is nil when the monitor is off the display list and is reached through its port alone.
     case ddcWake(cgID: UInt32?, fingerprint: DisplayFingerprint, route: String?)
+    case ddcLuminance(cgID: UInt32, fingerprint: DisplayFingerprint, route: String?, value: UInt16)
     case keyboard(id: UInt64, value: Float)
 }
 
@@ -517,6 +540,9 @@ public enum RecoveryPlanner {
                 result.append(.ddcWake(cgID: display?.cgID, fingerprint: obligation.fingerprint, route: obligation.route))
             }
             guard let display else { continue }
+            if let luminance = obligation.ddcLuminance {
+                result.append(.ddcLuminance(cgID: display.cgID, fingerprint: obligation.fingerprint, route: obligation.route, value: luminance))
+            }
             if let gamma = obligation.gamma {
                 result.append(.gamma(cgID: display.cgID, fingerprint: obligation.fingerprint, table: gamma))
             }
@@ -557,6 +583,8 @@ public enum RecoveryPlanner {
                 if let index = index(fingerprint) { next.displays[index].gamma = nil }
             case .ddcWake(_, let fingerprint, _):
                 if let index = index(fingerprint) { next.displays[index].ddcStandby = false }
+            case .ddcLuminance(_, let fingerprint, _, _):
+                if let index = index(fingerprint) { next.displays[index].ddcLuminance = nil }
             }
         }
         for index in next.displays.indices where next.displays[index].owner(in: online) == nil {

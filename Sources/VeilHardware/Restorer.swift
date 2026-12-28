@@ -15,6 +15,21 @@ public struct DeferredWake: Equatable, Sendable {
     }
 }
 
+/// A monitor that is owed a DDC luminance restore which the caller sends itself, off the main thread.
+public struct DeferredLuminance: Equatable, Sendable {
+    public var fingerprint: DisplayFingerprint
+    public var cgID: UInt32?
+    public var route: String?
+    public var value: UInt16
+
+    public init(fingerprint: DisplayFingerprint, cgID: UInt32?, route: String?, value: UInt16) {
+        self.fingerprint = fingerprint
+        self.cgID = cgID
+        self.route = route
+        self.value = value
+    }
+}
+
 public struct RestoreOutcome: Sendable {
     /// What is still owed. Nil means the journal file was removed.
     public var remaining: RecoveryJournal?
@@ -25,6 +40,7 @@ public struct RestoreOutcome: Sendable {
     /// Values that stay owed because the system would not say whether their hardware is still there.
     public var inconclusive = 0
     public var deferredWakes: [DeferredWake] = []
+    public var deferredLuminances: [DeferredLuminance] = []
     /// Another session or restorer took the journal over while this one worked. Nothing was written to it.
     public var superseded = false
 
@@ -85,6 +101,14 @@ public enum HardwareRestorer {
                     outcome.deferredWakes.append(DeferredWake(fingerprint: fingerprint, cgID: cgID, route: route))
                 case .inline:
                     if wake(cgID: cgID, route: route) { completed.append(action) } else { outcome.failures += 1 }
+                }
+
+            case .ddcLuminance(let cgID, let fingerprint, let route, let value):
+                switch ddc {
+                case .deferred:
+                    outcome.deferredLuminances.append(DeferredLuminance(fingerprint: fingerprint, cgID: cgID, route: route, value: value))
+                case .inline:
+                    if restoreLuminance(cgID: cgID, route: route, value: value) { completed.append(action) } else { outcome.failures += 1 }
                 }
 
             case .gamma(let cgID, _, let table):
@@ -161,6 +185,15 @@ public enum HardwareRestorer {
             if attempt > 0 { usleep(250_000) }
             let endpoint = cgID.flatMap(DDCEndpoint.find(for:)) ?? route.flatMap(DDCEndpoint.find(route:))
             if let endpoint, endpoint.wake() { return true }
+        }
+        return false
+    }
+
+    private static func restoreLuminance(cgID: CGDirectDisplayID?, route: String?, value: UInt16) -> Bool {
+        for attempt in 0..<3 {
+            if attempt > 0 { usleep(250_000) }
+            let endpoint = cgID.flatMap(DDCEndpoint.find(for:)) ?? route.flatMap(DDCEndpoint.find(route:))
+            if let endpoint, endpoint.setLuminance(value) { return true }
         }
         return false
     }

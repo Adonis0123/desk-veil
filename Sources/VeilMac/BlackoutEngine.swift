@@ -37,6 +37,18 @@ public final class BlackoutEngine {
         }
     }
 
+    private struct LuminanceRecord {
+        var phase: StandbyPhase
+        var target: DDCCommander.Target
+        var fingerprint: DisplayFingerprint
+        var baseline: UInt16
+        var conditions: LuminanceGuard
+
+        var restore: DeferredLuminance {
+            DeferredLuminance(fingerprint: fingerprint, cgID: target.cgID, route: target.route, value: baseline)
+        }
+    }
+
     private struct PendingProbe {
         var ticket: SessionTicket
         var timer: Timer
@@ -91,13 +103,20 @@ public final class BlackoutEngine {
     private var escapeFallback = false
     private var probe: PendingProbe?
     private var standby: [String: StandbyRecord] = [:]
+    private var luminances: [String: LuminanceRecord] = [:]
+    /// Displays that did not support DDC luminance dimming in this session, so we do not re-query them.
+    private var luminanceSkipped: Set<String> = []
     /// Monitors this process sent to standby itself. For those the commander knows whether the standby really
     /// went out. Any other standby debt comes from an earlier run and is woken unconditionally.
     private var sentThisRun: Set<String> = []
+    private var dimmedThisRun: Set<String> = []
     private var wakesInFlight: Set<String> = []
+    private var luminanceRestoresInFlight: Set<String> = []
     private var wakeFailed = false
+    private var luminanceRestoreFailed = false
     /// How to wake each monitor a standby of this run may have reached, by lane key.
     private var laneWakes: [String: DeferredWake] = [:]
+    private var laneLuminances: [String: DeferredLuminance] = [:]
     /// The journal as the last restore left it on disk while no session runs. A wake that finishes later
     /// may only strike its debt from exactly that copy.
     private var idleDebt: JournalOwnership?
@@ -234,6 +253,7 @@ public final class BlackoutEngine {
         // Whatever cannot be paid yet stays in the old file until the new journal replaces it in one write.
         var carried: RecoveryJournal?
         var owedWakes: [DeferredWake] = []
+        var owedLuminances: [DeferredLuminance] = []
         do {
             if let stale = try store.load(), stale.hasObligations {
                 let outcome = HardwareRestorer.restore(stale, paths: paths, ddc: .deferred)
@@ -243,6 +263,7 @@ public final class BlackoutEngine {
                 }
                 carried = outcome.remaining
                 owedWakes = outcome.deferredWakes
+                owedLuminances = outcome.deferredLuminances
             }
         } catch {
             refreshDebtState()
@@ -288,6 +309,7 @@ public final class BlackoutEngine {
         ensureKeyboard()
         publishContext()
         owedWakes.forEach(sendWake)
+        owedLuminances.forEach(sendLuminanceRestore)
         hideCursor()
         shield.sessionID = session
         startInput()
@@ -307,6 +329,8 @@ public final class BlackoutEngine {
         standbyFaults = [:]
         sessionFaults = [:]
         standby = [:]
+        luminances = [:]
+        luminanceSkipped = []
         cursorFault = nil
         keyboardRetryAt = 0
     }
@@ -372,6 +396,7 @@ public final class BlackoutEngine {
         guard supervision.lost(at: now) else { return }
         commander.cancelPending()
         for (id, record) in standby where !record.phase.owesWake { standby[id] = nil }
+        for (id, record) in luminances where !record.phase.owesWake { luminances[id] = nil }
         publishContext()
         onChange?()
     }
@@ -392,8 +417,12 @@ public final class BlackoutEngine {
     /// Lets the watchdog of an ended session go. While one of that session's monitors is still owed a wake
     /// it stays, so the wake still happens if the app dies first. `force` is for a new session, which brings
     /// its own watchdog and carries the debt in its own journal.
+    private var hasPendingDDCRestores: Bool {
+        !wakesInFlight.isEmpty || !luminanceRestoresInFlight.isEmpty
+    }
+
     private func retireWatchdog(force: Bool = false) {
-        guard force || (wakesInFlight.isEmpty && !wakeFailed) else { return }
+        guard force || (!hasPendingDDCRestores && !wakeFailed && !luminanceRestoreFailed) else { return }
         retiringWatchdog?.finish()
         retiringWatchdog = nil
     }
@@ -470,7 +499,7 @@ public final class BlackoutEngine {
     private func applyHardware() {
         checkSupervision()
         guard isSupervised else { return }
-        for plan in plans where plan.target && plan.touchesHardware {
+        for plan in plans where plan.target {
             // The display behind the authentication prompt stays lit until the prompt is answered.
             guard let display = display(plan.displayID), !isLit(display) else { continue }
             checkSupervision()
@@ -482,6 +511,11 @@ public final class BlackoutEngine {
                 note(display.id, "gamma_write_failed", failed: !DisplayGamma.writeZero(to: display.cgID, samples: saved.red.count))
             }
             if plan.ddcStandby, standby[display.id] == nil { enterStandby(display) }
+            if configuration().dimExternalLCD, plan.mode == .overlay, !plan.ddcStandby,
+               display.kind == .lcd, !display.isAmbiguous,
+               luminances[display.id] == nil, !luminanceSkipped.contains(display.id) {
+                enterLuminanceDim(display)
+            }
         }
     }
 
@@ -653,12 +687,143 @@ public final class BlackoutEngine {
             authPreparation?.wakeFinished(key, succeeded: succeeded)
             continueAuth(authAttempt)
         }
-        if wakesInFlight.isEmpty {
+        if !hasPendingDDCRestores {
             retireWatchdog()
             wakeFailed = false
+            luminanceRestoreFailed = false
         }
         refreshDebtState()
         settleOffWaiters(key: key, succeeded: succeeded)
+        onChange?()
+    }
+
+    // MARK: External LCD DDC luminance dimming (VCP 0x10 = 0, never disconnects HPD)
+
+    private func enterLuminanceDim(_ display: DisplaySnapshot) {
+        guard isSupervised, let ticket = model.ticket() else { return }
+        let target = DDCCommander.Target(key: Self.laneKey(display.fingerprint, route: display.route), cgID: display.cgID, route: display.route)
+        let conditions = LuminanceGuard(session: ticket.session, epoch: model.epoch, displayID: display.id, route: display.route)
+        guard conditions.permits(standbyContext) else { return }
+        luminances[display.id] = LuminanceRecord(phase: .preparing, target: target, fingerprint: display.fingerprint, baseline: 0, conditions: conditions)
+        let id = display.id
+        commander.prepareLuminance(target) { [weak self] readiness in
+            self?.luminancePrepared(id, readiness: readiness, ticket: ticket)
+        }
+    }
+
+    private func luminancePrepared(_ id: String, readiness: DDCCommander.LuminanceReadiness, ticket: SessionTicket) {
+        guard model.honors(ticket), let record = luminances[id], record.phase == .preparing else { return }
+        switch readiness {
+        case .ready(let baseline, let laneTicket):
+            guard record.conditions.permits(standbyContext), let display = display(id) else {
+                commander.cancelPending(key: record.target.key)
+                luminances[id] = nil
+                return
+            }
+            // Baseline-before-mutation: commit original VCP 0x10 value to the recovery journal first.
+            let persisted: UInt16
+            if let existing = ledger.obligation(for: display)?.ddcLuminance {
+                persisted = existing
+            } else {
+                guard ledger.commit(epoch: model.epoch, { $0.recordDDCLuminance(baseline, for: display) }),
+                      let saved = ledger.obligation(for: display)?.ddcLuminance else {
+                    commander.cancelPending(key: record.target.key)
+                    luminances[id] = nil
+                    luminanceSkipped.insert(id)
+                    return
+                }
+                persisted = saved
+            }
+            var updated = record
+            updated.phase = .sending
+            updated.baseline = persisted
+            luminances[id] = updated
+            dimmedThisRun.insert(record.target.key)
+            laneLuminances[record.target.key] = updated.restore
+            publishContext()
+            commander.sendLuminanceZero(record.target, ticket: laneTicket, guard: record.conditions) { [weak self] outcome in
+                self?.luminanceSent(id, outcome: outcome, ticket: ticket)
+            }
+        case .cancelled:
+            luminances[id] = nil
+        case .notDimmable, .noEndpoint:
+            luminances[id] = nil
+            luminanceSkipped.insert(id)
+        }
+        onChange?()
+    }
+
+    private func luminanceSent(_ id: String, outcome: DDCCommander.LuminanceOutcome, ticket: SessionTicket) {
+        guard model.honors(ticket), let record = luminances[id] else { return }
+        switch outcome {
+        case .sent:
+            luminances[id]?.phase = .sent
+        case .cancelled:
+            luminances[id] = nil
+            ledger.commit(epoch: model.epoch) { $0.clearDDCLuminance(fingerprint: record.fingerprint, route: record.target.route) }
+        case .failed:
+            luminances[id] = nil
+            luminanceSkipped.insert(id)
+            sendLuminanceRestore(record.restore)
+        }
+        onChange?()
+    }
+
+    private func withdrawUnplannedLuminances() {
+        let context = standbyContext
+        for (id, record) in luminances {
+            let planned = plans.contains { $0.displayID == id && $0.target && $0.mode == .overlay && !$0.ddcStandby }
+            if record.phase == .preparing, !record.conditions.permits(context) {
+                commander.cancelPending(key: record.target.key)
+                luminances[id] = nil
+            } else if record.phase.owesWake, !planned, let display = display(id) {
+                commander.cancelPending(key: record.target.key)
+                luminances[id] = nil
+                sendLuminanceRestore(DeferredLuminance(fingerprint: record.fingerprint, cgID: display.cgID, route: record.target.route, value: record.baseline))
+            }
+        }
+    }
+
+    private func sendLuminanceRestore(_ restore: DeferredLuminance) {
+        let key = Self.laneKey(restore.fingerprint, route: restore.route)
+        let owed = DisplayObligation(fingerprint: restore.fingerprint, name: "", ddcLuminance: restore.value, route: restore.route)
+        if inventoryFailure == nil, owed.owner(in: displays) == nil, owed.portTakenByAnother(in: displays) { return }
+        guard luminanceRestoresInFlight.insert(key).inserted else { return }
+        let target = DDCCommander.Target(key: key, cgID: restore.cgID, route: restore.route)
+        commander.restoreLuminance(target, value: restore.value, force: !dimmedThisRun.contains(key)) { [weak self] outcome in
+            self?.luminanceRestoreFinished(restore, key: key, outcome: outcome)
+        }
+    }
+
+    private func luminanceRestoreFinished(_ restore: DeferredLuminance, key: String, outcome: DDCCommander.LuminanceRestoreOutcome) {
+        luminanceRestoresInFlight.remove(key)
+        let succeeded = outcome != .failed
+        if succeeded {
+            dimmedThisRun.remove(key)
+            laneLuminances[key] = nil
+            if ledger.committed != nil {
+                ledger.commit(epoch: model.epoch) { $0.clearDDCLuminance(fingerprint: restore.fingerprint, route: restore.route) }
+            } else if let expected = idleDebt {
+                switch try? store.amend(expecting: expected, { $0.clearDDCLuminance(fingerprint: restore.fingerprint, route: restore.route) }) {
+                case .saved(let written): idleDebt = written.ownership
+                case .cleared: idleDebt = nil
+                case .superseded, nil: break
+                }
+            }
+        } else {
+            luminanceRestoreFailed = true
+        }
+        if authPreparation != nil {
+            authPreparation?.wakeFinished("lum:\(key)", succeeded: succeeded)
+            continueAuth(authAttempt)
+        }
+        if !hasPendingDDCRestores {
+            retireWatchdog()
+            wakeFailed = false
+            luminanceRestoreFailed = false
+        }
+        refreshDebtState()
+        settleOffWaiters(key: "lum:\(key)", succeeded: succeeded)
         onChange?()
     }
 
@@ -847,6 +1012,7 @@ public final class BlackoutEngine {
         rollBackStandbyIfDrifted()
         _ = model.handle(.topologyChanged(targets: Set(plans.filter(\.target).map(\.displayID))))
         withdrawUnplannedStandbys()
+        withdrawUnplannedLuminances()
         publishContext()
         ensureBaselines()
         ensureKeyboard()
@@ -912,26 +1078,29 @@ public final class BlackoutEngine {
         let ended = model.isArmed ? model.session : nil
         reveal(.emergency)
         payDebtIfIdle()
-        guard !wakesInFlight.isEmpty else {
+        guard hasPendingDDCRestores else {
             completion(status(.off))
             return
         }
         nextWaiterID += 1
         let id = nextWaiterID
-        let outcome = OffOutcome(session: ended, wakes: wakesInFlight, otherDebt: debtBesidesWakesInFlight())
+        let pendingKeys = wakesInFlight.union(luminanceRestoresInFlight.map { "lum:\($0)" })
+        let outcome = OffOutcome(session: ended, wakes: pendingKeys, otherDebt: debtBesidesWakesInFlight())
         offWaiters.append(OffWaiter(id: id, outcome: outcome, completion: completion))
         Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.answerOff(id) }
         }
     }
 
-    /// Whether the journal owes anything other than the power-on of a monitor that is being woken right now.
+    /// Whether the journal owes anything other than DDC restores currently in flight.
     private func debtBesidesWakesInFlight() -> Bool {
         guard let journal = try? store.load() else { return Diagnostics.recovery(store: store).state != .clean }
         if journal.keyboard != nil { return true }
         return journal.displays.contains { owed in
-            owed.brightness != nil || owed.gamma != nil
-                || (owed.ddcStandby && !wakesInFlight.contains(Self.laneKey(owed.fingerprint, route: owed.route)))
+            let lane = Self.laneKey(owed.fingerprint, route: owed.route)
+            return owed.brightness != nil || owed.gamma != nil
+                || (owed.ddcStandby && !wakesInFlight.contains(lane))
+                || (owed.ddcLuminance != nil && !luminanceRestoresInFlight.contains(lane))
         }
     }
 
@@ -1041,6 +1210,14 @@ public final class BlackoutEngine {
                     sendWake(DeferredWake(fingerprint: record.fingerprint, cgID: member.cgID, route: record.target.route))
                 }
             }
+            if let record = luminances[member.id] {
+                commander.cancelPending(key: record.target.key)
+                luminances[member.id] = nil
+                if record.phase.owesWake {
+                    preparation.awaitWake("lum:\(record.target.key)")
+                    sendLuminanceRestore(DeferredLuminance(fingerprint: record.fingerprint, cgID: member.cgID, route: record.target.route, value: record.baseline))
+                }
+            }
         }
         // A password is typed on the keyboard, so its backlight comes back too (only for the matching keyboard).
         if let owed = ledger.committed?.keyboard, let keyboard, keyboard.keyboardID == owed.keyboardID {
@@ -1098,12 +1275,15 @@ public final class BlackoutEngine {
             idleDebt = outcome.superseded ? nil : outcome.remaining?.ownership
             ledger.close()
             outcome.deferredWakes.forEach(sendWake)
+            outcome.deferredLuminances.forEach(sendLuminanceRestore)
         }
-        // Every monitor a standby of this run may have reached is woken through the endpoint its lane kept,
-        // including one whose write is on the wire right now. This does not depend on the display list, which
-        // the restore above could not use if the query failed.
+        // Every monitor a standby or luminance dim of this run may have reached is restored through the endpoint
+        // its lane kept, including one whose write is on the wire right now.
         for key in commander.attemptedKeys() {
             if let wake = laneWakes[key] { sendWake(wake) }
+        }
+        for key in commander.attemptedLuminanceKeys() {
+            if let restore = laneLuminances[key] { sendLuminanceRestore(restore) }
         }
 
         shield.stop()
@@ -1128,6 +1308,8 @@ public final class BlackoutEngine {
         keyboard = nil
         plans = []
         standby = [:]
+        luminances = [:]
+        luminanceSkipped = []
         _ = model.handle(.restoreFinished(debtRemains: debtRemains))
         refreshDisplays()
         publishContext()
@@ -1148,6 +1330,7 @@ public final class BlackoutEngine {
             let outcome = HardwareRestorer.restore(stale, paths: paths, ddc: .deferred)
             idleDebt = outcome.superseded ? nil : outcome.remaining?.ownership
             outcome.deferredWakes.forEach(sendWake)
+            outcome.deferredLuminances.forEach(sendLuminanceRestore)
         }
         refreshDebtState()
     }
@@ -1161,7 +1344,7 @@ public final class BlackoutEngine {
         model.beginShutdown()
         if model.isArmed { reveal(.emergency) }
         let deadline = Date().addingTimeInterval(2.5)
-        while !wakesInFlight.isEmpty, Date() < deadline {
+        while hasPendingDDCRestores, Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
         }
         observer.stop()
@@ -1251,6 +1434,12 @@ public final class BlackoutEngine {
         if sessionState.isLocked {
             checks.append(Check(key: "session.lock", result: .fail, reason: sessionState.reasonToken))
         }
+        if configuration().dimExternalLCD {
+            let caps = DisplayInventory.capabilities(of: live)
+            for display in live where display.kind == .lcd && !display.isAmbiguous && caps[display.id]?.ddc == true {
+                checks.append(Check(id: display.id, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"))
+            }
+        }
         // The exit code and state follow the journal: owed restores never read as success.
         var response = VeilResponse.inactive(op, recovery: recovery.state, epoch: model.epoch,
                                              displays: Diagnostics.idleReports(live, journal: recovery.journal), checks: checks)
@@ -1289,6 +1478,9 @@ public final class BlackoutEngine {
             if let fallback = plan.fallbackReason { checks.append(Check(id: display.id, key: "mode", result: .na, reason: fallback)) }
             if display.isAmbiguous {
                 checks.append(Check(id: display.id, key: "identity", result: .unknown, reason: "identical_monitor_cover_only"))
+            }
+            if luminances[display.id]?.phase == .sent {
+                checks.append(Check(id: display.id, key: "backend.ddc-dim", result: .pass, reason: "luminance_dimmed"))
             }
 
             var mode = plan.mode

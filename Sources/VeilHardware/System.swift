@@ -1,7 +1,9 @@
 import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
+import Darwin
 import Foundation
+import IOKit.ps
 import IOKit.pwr_mgt
 import LocalAuthentication
 import VeilCore
@@ -120,6 +122,34 @@ public final class PowerAssertions {
         return isHeld
     }
 
+    /// Returns all currently active power assertions grouped with their owning process name,
+    /// using `IOPMCopyAssertionsByProcess` so callers can ignore DeskVeil itself and keep-awake tools.
+    public static func activeAssertionsByProcess() -> [DisplaySleepAssertionHolder] {
+        var raw: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&raw) == kIOReturnSuccess,
+              let byProcess = raw?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else {
+            return []
+        }
+        var result: [DisplaySleepAssertionHolder] = []
+        for (pidNum, assertions) in byProcess {
+            let pid = pidNum.int32Value
+            let name = processBasename(for: pid)
+            for item in assertions {
+                guard let type = item[kIOPMAssertionTypeKey as String] as? String else { continue }
+                let level = (item[kIOPMAssertionLevelKey as String] as? NSNumber)?.intValue ?? 0
+                result.append(DisplaySleepAssertionHolder(processName: name, pid: pid, assertionType: type, level: level))
+            }
+        }
+        return result
+    }
+
+    private static func processBasename(for pid: Int32) -> String {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        guard pid > 0, proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return "" }
+        let path = String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
+        return URL(fileURLWithPath: path).lastPathComponent
+    }
+
     public func release() {
         ids.values.forEach { IOPMAssertionRelease($0) }
         ids.removeAll()
@@ -166,6 +196,26 @@ public enum PermissionProbe {
 
     public static var biometry: Bool {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+    }
+}
+
+/// Reads the active macOS power source's display/system sleep timer (in minutes) without spawning `pmset`.
+public enum SystemDisplaySleep {
+    public static func effectiveMinutes() -> Int? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let source = IOPSGetProvidingPowerSourceType(info)?.takeRetainedValue() as? String else {
+            return nil
+        }
+        let path = "/Library/Preferences/com.apple.PowerManagement.plist"
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let profile = (plist[source] as? [String: Any])
+                ?? ((plist["Custom Profile"] as? [String: Any])?[source] as? [String: Any]) else {
+            return nil
+        }
+        let display = (profile["Display Sleep Timer"] as? NSNumber)?.intValue
+        let system = (profile["System Sleep Timer"] as? NSNumber)?.intValue
+        return IdleVeilPolicy.effectiveSleepMinutes(displaySleep: display, systemSleep: system)
     }
 }
 

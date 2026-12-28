@@ -20,6 +20,7 @@ struct PanelState: Equatable {
         var detail: String
         var status: String
         var isWarning: Bool
+        var isProtected: Bool
     }
 
     var phase: Phase = .idle
@@ -29,6 +30,11 @@ struct PanelState: Equatable {
     var hotkeyRegistered = true
     var requireAuth = false
     var ownerAuthAvailable = true
+    var dimExternalLCD = true
+    var idleVeilTimeout: IdleVeilTimeout = .off
+    var idleVeilPauseDuringMedia = true
+    var idleVeilConflictMinutes: Int?
+    var idleVeilMediaHolder: String?
     var accessibilityGranted = true
     var needsInstallation = false
     var launchAtLogin = false
@@ -62,125 +68,156 @@ struct PanelState: Equatable {
     }
 
     var title: String {
-        if needsInstallation { return "Not installed" }
-        if phase == .idle, displayListFailed { return "Displays unavailable" }
+        if needsInstallation { return UIStrings.t("Not Installed", "未安装") }
+        if phase == .idle, displayListFailed { return UIStrings.t("Unavailable", "不可用") }
         return switch phase {
-        case .idle: "Ready"
-        case .active: "Veiled"
-        case .degraded: "Veiled, input not blocked"
-        case .reconciling: "Updating coverage"
-        }
-    }
-
-    private var revealHint: String {
-        if !escapeReveals {
-            // A shortcut that could not be registered is not offered as a way out.
-            return hotkeyRegistered
-                ? "Esc is not available. Press \(hotkey) or run desk-veil off to reveal."
-                : "Esc is not available. Run desk-veil off in Terminal to reveal."
-        }
-        return sessionRequiresAuth ? "Press Esc, then use Touch ID or your password to reveal." : "Press Esc to reveal."
-    }
-
-    var summary: String {
-        if needsInstallation { return "Move DeskVeil to the Applications folder and open it from there." }
-        return switch phase {
-        case .idle:
-            displayListFailed
-                ? "The display list could not be read, so nothing can be veiled right now."
-                : rows.isEmpty
-                    ? "No displays detected."
-                    : "Displays go black. Your Mac stays unlocked and awake, so agents keep working."
-        case .active:
-            revealHint
-        case .degraded:
-            "The displays are black, but the keyboard and pointer still reach your apps."
-        case .reconciling:
-            "A display changed. New displays are covered first, then checked."
+        case .idle: UIStrings.t("Ready", "就绪")
+        case .active: UIStrings.t("Veiled", "护屏中")
+        case .degraded: UIStrings.t("Input Open", "未屏蔽键鼠")
+        case .reconciling: UIStrings.t("Updating", "更新中")
         }
     }
 
     var isVeiled: Bool { phase != .idle }
 
-    /// Only names a way out that works right now.
-    var emergencyHint: String {
-        let available = isVeiled ? emergencyAvailable : accessibilityGranted
-        return available
-            ? "Emergency reveal: press ⌘ 8 times within 4 seconds."
-            : "Emergency reveal: run desk-veil off in Terminal."
+    var hasSettingsAttention: Bool {
+        updateReadyVersion != nil || updateAvailableVersion != nil || !hotkeyRegistered
     }
 
-    var fallbackRevealHint: String {
-        switch (escapeReveals, hotkeyRegistered) {
-        case (true, true): "Esc and \(hotkey) still reveal."
-        case (true, false): "Esc still reveals."
-        case (false, true): "\(hotkey) and desk-veil off still reveal."
-        case (false, false): "desk-veil off still reveals."
+    /// Keycap displayed on the hero button: toggle shortcut when idle, Esc (or fallback) when veiled.
+    var heroKeycap: String? {
+        if isVeiled {
+            if escapeReveals { return "Esc" }
+            return hotkeyRegistered ? hotkey : nil
         }
+        return hotkeyRegistered ? hotkey : nil
     }
 
-    static func modeLabel(_ mode: AppliedMode) -> String {
+    /// Compact single-line footer hint naming only reveal paths that work right now.
+    var footerHint: String {
+        let emergencyReady = isVeiled ? emergencyAvailable : accessibilityGranted
+        if isVeiled {
+            if escapeReveals {
+                return sessionRequiresAuth
+                    ? UIStrings.t("Esc + Touch ID to reveal · 8×⌘ emergency", "按 Esc 验证恢复 · 连按 8 次 ⌘ 急退")
+                    : (emergencyReady
+                       ? UIStrings.t("Esc to reveal · 8×⌘ emergency", "按 Esc 恢复 · 连按 8 次 ⌘ 急退")
+                       : UIStrings.t("Esc to reveal · CLI: desk-veil off", "按 Esc 恢复 · 终端 desk-veil off"))
+            }
+            return UIStrings.t("Reveal via Terminal: desk-veil off", "在终端运行 desk-veil off 恢复")
+        }
+        return emergencyReady
+            ? UIStrings.t("Esc reveals · 8×⌘ emergency · AI stays active", "按 Esc 恢复 · 连按 8 次 ⌘ 急退 · 不影响 AI")
+            : UIStrings.t("Esc reveals · CLI: desk-veil off · AI stays active", "按 Esc 恢复 · 终端 desk-veil off · 不影响 AI")
+    }
+
+    static func modeLabel(_ mode: AppliedMode, kind: DisplayKind, ddcDimmed: Bool) -> String {
         switch mode {
-        case .none: "Not covered"
-        case .brightness: "Backlight off + black cover"
-        case .overlay: "Black cover"
-        case .gamma: "Zero gamma + black cover"
-        case .ddcStandby: "Monitor standby + black cover"
+        case .none:
+            return UIStrings.t("Not covered", "未覆盖")
+        case .brightness:
+            return UIStrings.t("Backlight off + cover", "关闭背光 + 黑罩")
+        case .overlay:
+            if kind == .oled {
+                return UIStrings.t("Black pixels (OLED off)", "纯黑关像素")
+            }
+            if ddcDimmed {
+                return UIStrings.t("Min backlight (DDC) + cover", "最低背光 + 黑罩")
+            }
+            return UIStrings.t("Black cover", "纯黑遮罩")
+        case .gamma:
+            return UIStrings.t("Zero gamma + cover", "零伽马 + 黑罩")
+        case .ddcStandby:
+            return UIStrings.t("Monitor standby + cover", "显示器待机 + 黑罩")
         }
     }
 
     static func kindLabel(_ kind: DisplayKind) -> String {
         switch kind {
-        case .builtIn: "Built-in"
+        case .builtIn: UIStrings.t("Built-in", "内建屏")
         case .oled: "OLED"
         case .lcd: "LCD"
-        case .virtual: "Virtual"
-        case .unknown: "Unknown panel"
+        case .virtual: UIStrings.t("Virtual", "虚拟屏")
+        case .unknown: UIStrings.t("External", "外接屏")
+        }
+    }
+
+    private static func localizeEngineMessage(_ message: String?) -> String? {
+        guard let message else { return nil }
+        guard UIStrings.isChinese else { return message }
+        switch message {
+        case "macOS locked, so DeskVeil revealed automatically.":
+            return "系统已锁屏，DeskVeil 已自动恢复显示。"
+        case "The display went to sleep, so DeskVeil revealed automatically.":
+            return "显示器已休眠，DeskVeil 已自动恢复显示。"
+        case "Switched away from your macOS session, so DeskVeil revealed automatically.":
+            return "已切换系统会话，DeskVeil 已自动恢复显示。"
+        case "The Mac is locked. Unlock it first; DeskVeil only veils an unlocked session.":
+            return "当前处于锁屏状态，请先解锁再开启黑屏护屏。"
+        case "No displays are connected.":
+            return "未检测到已连接的显示器。"
+        case "The display list could not be read.":
+            return "暂时无法读取显示器列表。"
+        case "Displays are veiled, but physical input is not blocked. Grant Accessibility to DeskVeil.":
+            return "屏幕已遮黑，但尚未授权辅助功能，物理键鼠未屏蔽。"
+        default:
+            return message
         }
     }
 
     /// `fault` is the reason of the display's failed `backend` check, if it has one.
-    private static func row(_ display: DisplayReport, veiled: Bool, fault: String?) -> Row {
-        let name = display.name.isEmpty ? "Unnamed display" : display.name
-        var status: String
+    private static func row(_ display: DisplayReport, veiled: Bool, fault: String?, ddcDimmed: Bool) -> Row {
+        let name = display.name.isEmpty ? UIStrings.t("Unnamed Display", "未命名显示器") : display.name
+        let status: String
         var warning = false
+        var protected = false
         if !display.online {
-            status = "Disconnected, restore pending"
+            status = UIStrings.t("Restore pending", "重连后恢复")
             warning = true
         } else if display.restore == .pending {
-            status = "Restore pending"
+            status = UIStrings.t("Restore pending", "待恢复")
             warning = true
         } else if !veiled {
             status = Self.kindLabel(display.kind)
         } else if !display.target {
-            status = "Not covered"
+            status = UIStrings.t("Unveiled", "未遮黑")
             warning = true
         } else {
             switch display.phase {
             case .fault:
-                // Without a cover there is nothing to fall back to: the display is showing the desktop.
-                status = fault == "cover_missing" ? "Not covered, no cover window" : "Fell back to cover"
+                status = fault == "cover_missing"
+                    ? UIStrings.t("No cover", "未覆盖")
+                    : UIStrings.t("Cover only", "仅黑罩")
                 warning = true
             case .guard, .applying:
-                status = "Covering"
+                status = UIStrings.t("Veiling…", "黑屏中")
             case .auth:
-                status = "Waiting for you"
+                status = UIStrings.t("Unlocking", "验证中")
             default:
+                protected = true
                 switch display.optics {
-                case .black: status = "Black"
-                case .standby: status = "Standby"
-                case .contentOnly: status = "Black picture, backlight on"
-                case .lit, .unknown: status = "Covered, panel unverified"
+                case .black:
+                    status = UIStrings.t("Black", "已熄光")
+                case .standby:
+                    status = UIStrings.t("Standby", "已待机")
+                case .contentOnly:
+                    status = ddcDimmed
+                        ? UIStrings.t("Dimmed", "最低背光")
+                        : UIStrings.t("Covered", "已遮黑")
+                case .lit, .unknown:
+                    status = UIStrings.t("Covered", "已遮黑")
                 }
             }
         }
-        let detail = veiled || display.mode == .none
-            ? Self.modeLabel(display.mode)
-            : "Will use: " + Self.modeLabel(display.mode).lowercased()
+        let detail = Self.modeLabel(display.mode, kind: display.kind, ddcDimmed: ddcDimmed)
         return Row(
-            id: display.id, name: name,
+            id: display.id,
+            name: name,
             symbol: display.kind == .builtIn ? "laptopcomputer" : "display",
-            detail: detail, status: status, isWarning: warning
+            detail: detail,
+            status: status,
+            isWarning: warning,
+            isProtected: protected
         )
     }
 
@@ -196,22 +233,30 @@ struct PanelState: Equatable {
         let veiled = phase != .idle
         rows = response.displays.map { display in
             let fault = response.checks.first { $0.id == display.id && $0.key == "backend" && $0.result == .fail }?.reason
-            return Self.row(display, veiled: veiled, fault: fault)
+            let ddcDimmed = response.checks.contains {
+                $0.id == display.id && $0.key == "backend.ddc-dim" && $0.result == .pass
+            }
+            return Self.row(display, veiled: veiled, fault: fault, ddcDimmed: ddcDimmed)
         }
         displayListFailed = response.checks.contains { $0.key == "displays.enumeration" && $0.result == .fail }
         hotkeyRegistered = response.checks.first { $0.key == "toggle.key" }.map { $0.result == .pass } ?? true
         hasExternalDisplay = response.displays.contains { $0.online && $0.kind != .builtIn }
         hotkey = config.hotkey.display
         requireAuth = config.requireAuth
+        dimExternalLCD = config.dimExternalLCD
+        idleVeilTimeout = config.idleVeil.timeout
+        idleVeilPauseDuringMedia = config.idleVeil.pauseDuringMedia
         let unlock = response.checks.first { $0.key == "unlock" }
         sessionRequiresAuth = veiled ? unlock?.reason == "esc_then_owner_auth" : config.requireAuth
         escapeReveals = unlock.map { $0.result == .pass } ?? true
         emergencyAvailable = response.checks.first { $0.key == "emergency" }.map { $0.result == .pass } ?? true
         if response.state == .pending {
-            notice = "A display is still owed its original settings. They are restored when it reconnects."
+            notice = UIStrings.t(
+                "A display still needs its original brightness restored when it reconnects.",
+                "有显示器待重连后自动恢复原亮度。"
+            )
         } else if !(phase == .idle && response.displays.isEmpty) && !displayListFailed {
-            // An empty desk is already said by the summary and by the list itself.
-            notice = response.message
+            notice = Self.localizeEngineMessage(response.message)
         }
     }
 }
@@ -224,6 +269,9 @@ final class PanelModel: ObservableObject {
 
     var toggleVeil: () -> Void = {}
     var setRequireAuth: (Bool) -> Void = { _ in }
+    var setDimExternalLCD: (Bool) -> Void = { _ in }
+    var setIdleVeilTimeout: (IdleVeilTimeout) -> Void = { _ in }
+    var setIdleVeilPauseDuringMedia: (Bool) -> Void = { _ in }
     var setHotkey: (Hotkey) -> Void = { _ in }
     var openAccessibilitySettings: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }

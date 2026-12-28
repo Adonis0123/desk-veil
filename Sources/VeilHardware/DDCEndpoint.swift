@@ -143,4 +143,12 @@ public final class DDCEndpoint: @unchecked Sendable {
     public func wake() -> Bool {
         (try? write(DDCPolicy.powerMode, DDCPolicy.powerOn)) ?? false
     }
+
+    public func readLuminance() -> UInt16? {
+        DDCPolicy.dimmableLuminance(from: read(DDCPolicy.luminance))
+    }
+
+    public func setLuminance(_ value: UInt16) -> Bool {
+        (try? write(DDCPolicy.luminance, value)) ?? false
+    }
 }

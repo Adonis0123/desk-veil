@@ -9,7 +9,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -33,6 +33,7 @@ enum PreviewScenes {
         let idle = [
             report(builtInID, "Built-in Display", .builtIn, target: false, phase: .idle, mode: .brightness, optics: .lit),
             report(oledID, "Studio OLED 27", .oled, target: false, phase: .idle, mode: .overlay, optics: .lit),
+            report(lcdID, "Office LCD 27", .lcd, target: false, phase: .idle, mode: .overlay, optics: .lit),
         ]
         var state: PanelState
         switch scene {
@@ -42,10 +43,19 @@ enum PreviewScenes {
             let checks = [
                 Check(key: "unlock", result: .pass, reason: "esc_then_owner_auth"),
                 Check(key: "emergency", result: .pass, reason: "eight_command_presses"),
+                Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "luminance_dimmed"),
             ]
             state = PanelState(response: VeilResponse(op: .status, state: .active, scope: "all", coverage: .all,
                                                       awake: true, input: .active, ready: true, displays: veiled, checks: checks),
                                config: config)
+        case "settings":
+            let checks = [
+                Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"),
+            ]
+            state = PanelState(response: VeilResponse(op: .status, displays: idle, checks: checks), config: config)
+            state.accessibilityGranted = true
+            state.commandLineInstalled = false
+            state.idleVeilTimeout = .fiveMinutes
         case "degraded":
             let checks = [
                 Check(key: "unlock", result: .pass, reason: "single_esc"),
@@ -68,7 +78,10 @@ enum PreviewScenes {
                                                       awake: true, input: .active, displays: changing), config: config)
         default:
             // A first run: Accessibility not granted yet, no login item, `desk-veil` not linked.
-            state = PanelState(response: VeilResponse(op: .status, displays: idle), config: config)
+            let checks = [
+                Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"),
+            ]
+            state = PanelState(response: VeilResponse(op: .status, displays: idle, checks: checks), config: config)
             state.accessibilityGranted = false
             state.commandLineInstalled = false
         }
@@ -79,6 +92,8 @@ enum PreviewScenes {
         state.updateChannel = .release
         state.canCheckForUpdates = true
         state.automaticUpdates = true
+        state.idleVeilTimeout = (scene == "idle" || scene == "settings") ? .fiveMinutes : .off
+        state.idleVeilPauseDuringMedia = true
         return state
     }
 
@@ -91,7 +106,7 @@ enum PreviewScenes {
 
     private static func makeWindow(scene: String) -> NSWindow {
         let model = PanelModel(state: state(for: scene))
-        let hosting = NSHostingView(rootView: PanelView(model: model))
+        let hosting = NSHostingView(rootView: PanelView(model: model, initialShowSettings: scene == "settings"))
         let size = hosting.fittingSize
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: size),

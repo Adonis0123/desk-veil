@@ -42,6 +42,15 @@ public enum DDCPolicy {
         return false
     }
 
+    /// Returns a positive, in-range luminance baseline that is safe to dim to 0 and restore later.
+    /// Monitors already at 0, unsupported, unreadable or reporting out-of-range values are left untouched.
+    public static func dimmableLuminance(from reply: DDCReply?) -> UInt16? {
+        guard case .value(let current, let maximum) = reply else { return nil }
+        guard current > 0, current <= 100 else { return nil }
+        if maximum > 0, current > maximum { return nil }
+        return current
+    }
+
     public static func canVerify(now: TimeInterval, lastWake: TimeInterval?) -> Bool {
         guard let lastWake else { return true }
         return now - lastWake >= postWakeCooldown
@@ -152,6 +161,30 @@ public struct StandbyGuard: Equatable, Sendable {
               !display.isAmbiguous, display.route == route,
               let plan = now.plans.first(where: { $0.displayID == displayID }) else { return false }
         return plan.target && plan.ddcStandby
+    }
+}
+
+/// The conditions an external LCD DDC luminance dim was requested under. Checked before recording to the
+/// recovery journal and again on the monitor's serial queue right before bytes hit the bus.
+public struct LuminanceGuard: Equatable, Sendable {
+    public var session: String
+    public var epoch: Int
+    public var displayID: String
+    public var route: String?
+
+    public init(session: String, epoch: Int, displayID: String, route: String?) {
+        self.session = session
+        self.epoch = epoch
+        self.displayID = displayID
+        self.route = route
+    }
+
+    public func permits(_ now: StandbyContext) -> Bool {
+        guard now.session == session, now.epoch == epoch, now.supervised,
+              let display = now.displays.first(where: { $0.id == displayID }),
+              !display.isAmbiguous, display.kind == .lcd, display.route == route,
+              let plan = now.plans.first(where: { $0.displayID == displayID }) else { return false }
+        return plan.target && plan.mode == .overlay && !plan.ddcStandby
     }
 }
 

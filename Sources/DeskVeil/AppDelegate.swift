@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var engine: BlackoutEngine?
     private var server: IPCServer?
     private let updater = Updater()
+    private let idleMonitor = IdleVeilMonitor()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private let model = PanelModel()
@@ -67,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         updater.onChange = { [weak self] in self?.refresh() }
         updater.start(isPreview: isPreview, needsInstallation: AppInstallGuard.shouldDeferSystemIntegration)
 
+        idleMonitor.isVeiled = { [weak self] in self?.engine?.isArmed ?? false }
+        idleMonitor.onTrigger = { [weak self] in _ = self?.engine?.arm() }
+        idleMonitor.onStateChange = { [weak self] in self?.refresh() }
+        idleMonitor.start(config: config.idleVeil)
+
         wireModel()
         registerHotkey()
         startServer()
@@ -100,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        idleMonitor.stop()
         server?.stop()
         engine?.shutdown()
     }
@@ -140,6 +147,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         model.setRequireAuth = { [weak self] enabled in
             guard let self else { return }
             self.config.requireAuth = enabled
+            self.saveConfig()
+        }
+        model.setDimExternalLCD = { [weak self] enabled in
+            guard let self else { return }
+            self.config.dimExternalLCD = enabled
+            self.saveConfig()
+        }
+        model.setIdleVeilTimeout = { [weak self] timeout in
+            guard let self else { return }
+            self.config.idleVeil.timeout = timeout
+            self.idleMonitor.update(config: self.config.idleVeil)
+            self.saveConfig()
+        }
+        model.setIdleVeilPauseDuringMedia = { [weak self] enabled in
+            guard let self else { return }
+            self.config.idleVeil.pauseDuringMedia = enabled
+            self.idleMonitor.update(config: self.config.idleVeil)
             self.saveConfig()
         }
         model.setHotkey = { [weak self] hotkey in
@@ -327,7 +351,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         popover.behavior = .transient
         popover.animates = false
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: PanelView(model: model))
+        let hosting = NSHostingController(rootView: PanelView(model: model))
+        hosting.sizingOptions = .preferredContentSize
+        popover.contentViewController = hosting
     }
 
     @objc private func togglePopover() {
@@ -361,6 +387,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         state.automaticUpdates = updater.automaticUpdates
         state.updateAvailableVersion = updater.availableVersion
         state.updateReadyVersion = updater.readyToInstallVersion
+        state.idleVeilConflictMinutes = IdleVeilPolicy.conflictingSleepMinutes(
+            timeout: config.idleVeil.timeout,
+            effectiveSleepMinutes: config.idleVeil.timeout == .off ? nil : SystemDisplaySleep.effectiveMinutes()
+        )
+        state.idleVeilMediaHolder = idleMonitor.activeMediaHolder
         if let notice = notice ?? actionNotice { state.notice = notice }
         if model.state != state { model.state = state }
         updateIcon(veiled: state.isVeiled)

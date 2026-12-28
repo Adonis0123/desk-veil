@@ -97,4 +97,75 @@ let onboardingTests: [TestCase] = [
         try expect(!UpdateDeferralRule.canStartManualCheck(channel: .release, isVeiled: true))
         try expect(!UpdateDeferralRule.canStartManualCheck(channel: .local, isVeiled: false))
     }),
+    ("auto-veil config decodes legacy files as off and enforces countdown, media pause and displaysleep conflict rules", {
+        let legacy = Data(#"{"hotkey":{"keyCode":37,"modifiers":3,"keyLabel":"L"},"requireAuth":false,"kinds":{}}"#.utf8)
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: legacy)
+        try expectEqual(decoded.idleVeil, IdleVeilConfig(timeout: .off, pauseDuringMedia: true))
+
+        let store = ConfigStore(file: temporaryDirectory().appendingPathComponent("config.json"))
+        var updated = AppConfig(idleVeil: IdleVeilConfig(timeout: .fiveMinutes, pauseDuringMedia: false))
+        try store.save(updated)
+        try expectEqual(store.load().idleVeil, IdleVeilConfig(timeout: .fiveMinutes, pauseDuringMedia: false))
+
+        // Policy states: disabled, waiting, 5s countdown, trigger, and pause guards.
+        let fiveMin = IdleVeilConfig(timeout: .fiveMinutes, pauseDuringMedia: true)
+        try expectEqual(IdleVeilPolicy.evaluate(config: IdleVeilConfig(timeout: .off), idleSeconds: 999, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: nil), .disabled)
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 100, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: nil), .waiting(remaining: 200))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 295.2, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: nil), .countdown(secondsLeft: 5))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 299.1, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: nil), .countdown(secondsLeft: 1))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 300, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: nil), .trigger)
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 400, isVeiled: true, isLocked: false, secureInput: false, mediaHolder: nil), .paused(reason: "already_veiled"))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 400, isVeiled: false, isLocked: true, secureInput: false, mediaHolder: nil), .paused(reason: "screen_locked"))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 400, isVeiled: false, isLocked: false, secureInput: true, mediaHolder: nil), .paused(reason: "secure_input"))
+        try expectEqual(IdleVeilPolicy.evaluate(config: fiveMin, idleSeconds: 400, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: "Google Chrome"), .paused(reason: "media_active"))
+        updated.idleVeil.pauseDuringMedia = false
+        try expectEqual(IdleVeilPolicy.evaluate(config: updated.idleVeil, idleSeconds: 400, isVeiled: false, isLocked: false, secureInput: false, mediaHolder: "Google Chrome"), .trigger)
+
+        // Media holder filter ignores DeskVeil and keep-awake tools, catches real apps.
+        let holders = [
+            DisplaySleepAssertionHolder(processName: "DeskVeil", pid: 100, assertionType: "PreventUserIdleDisplaySleep", level: 255),
+            DisplaySleepAssertionHolder(processName: "caffeinate", pid: 200, assertionType: "PreventUserIdleDisplaySleep", level: 255),
+            DisplaySleepAssertionHolder(processName: "Amphetamine", pid: 201, assertionType: "NoDisplaySleepAssertion", level: 255),
+            DisplaySleepAssertionHolder(processName: "zoom.us", pid: 300, assertionType: "PreventUserIdleDisplaySleep", level: 255),
+        ]
+        try expectEqual(IdleVeilPolicy.activeMediaHolder(in: holders, ownPID: 100), "zoom.us")
+        try expectEqual(IdleVeilPolicy.activeMediaHolder(in: Array(holders.prefix(3)), ownPID: 100), nil)
+
+        // System displaysleep conflict warning & pointer jitter threshold.
+        try expectEqual(IdleVeilPolicy.effectiveSleepMinutes(displaySleep: 10, systemSleep: 0), 10)
+        try expectEqual(IdleVeilPolicy.effectiveSleepMinutes(displaySleep: 0, systemSleep: 1), 1)
+        try expect(IdleVeilPolicy.displaySleepWarning(timeout: .tenMinutes, effectiveSleepMinutes: 10) != nil)
+        try expect(IdleVeilPolicy.displaySleepWarning(timeout: .fiveMinutes, effectiveSleepMinutes: 10) == nil)
+        try expect(IdleVeilPolicy.displaySleepWarning(timeout: .off, effectiveSleepMinutes: 1) == nil)
+        try expect(!IdleVeilPolicy.isSignificantPointerMove(dx: 3, dy: 3))
+        try expect(IdleVeilPolicy.isSignificantPointerMove(dx: 3, dy: 4))
+    }),
+    ("external LCD DDC dimming validates baselines, persists recovery debt and defaults enabled on legacy configs", {
+        let legacy = Data(#"{"hotkey":{"keyCode":37,"modifiers":3,"keyLabel":"L"},"requireAuth":false,"kinds":{}}"#.utf8)
+        try expectEqual(try JSONDecoder().decode(AppConfig.self, from: legacy).dimExternalLCD, true)
+
+        try expectEqual(DDCPolicy.dimmableLuminance(from: .value(current: 65, maximum: 100)), 65)
+        try expectEqual(DDCPolicy.dimmableLuminance(from: .value(current: 0, maximum: 100)), nil)
+        try expectEqual(DDCPolicy.dimmableLuminance(from: .value(current: 120, maximum: 100)), nil)
+        try expectEqual(DDCPolicy.dimmableLuminance(from: .unsupported), nil)
+        try expectEqual(DDCPolicy.dimmableLuminance(from: nil), nil)
+
+        var journal = RecoveryJournal(session: RecoveryJournal.newSessionID(), epoch: 1, ownerPID: 100)
+        journal.recordDDCLuminance(72, for: Fixture.lcd)
+        // Write-once: a second read after dimming to 0 must never overwrite the original 72 baseline.
+        journal.recordDDCLuminance(0, for: Fixture.lcd)
+        try expectEqual(journal.obligation(for: Fixture.lcd)?.ddcLuminance, 72)
+
+        let actions = RecoveryPlanner.actions(for: journal, online: Fixture.four)
+        try expectEqual(actions, [
+            .ddcLuminance(cgID: Fixture.lcd.cgID, fingerprint: Fixture.lcd.fingerprint, route: Fixture.lcd.route, value: 72),
+        ])
+        let settled = RecoveryPlanner.settle(journal, completed: actions, online: Fixture.four)
+        try expect(!settled.hasObligations)
+
+        // Out-of-range DDC luminance in a corrupt journal is rejected on decode/validate.
+        var corrupt = RecoveryJournal(session: RecoveryJournal.newSessionID(), epoch: 1, ownerPID: 100)
+        corrupt.recordDDCLuminance(150, for: Fixture.lcd)
+        try expectThrows(JournalError.malformed("display.ddcLuminance")) { try corrupt.validate() }
+    }),
 ]

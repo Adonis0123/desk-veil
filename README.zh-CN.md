@@ -9,8 +9,8 @@
 macOS 自带的锁屏（`⌃⌘Q`）做不到这一点：它会锁住会话，agent 也就看不到屏幕了。
 
 <p align="center">
-  <img src="docs/assets/panel-idle.png" width="340" alt="DeskVeil 菜单栏面板，首次运行，浅色外观">
-  <img src="docs/assets/panel-active-dark.png" width="340" alt="DeskVeil 菜单栏面板，遮黑中，深色外观">
+  <img src="docs/assets/panel-idle-zh.png" width="324" alt="DeskVeil 菜单栏面板，首次运行，浅色外观">
+  <img src="docs/assets/panel-active-dark-zh.png" width="324" alt="DeskVeil 菜单栏面板，护屏中，深色外观">
 </p>
 
 > **状态：v0.1 源码预览版。** 核心测试通过，面板能渲染，黑色遮罩、内建屏亮度回读与电源断言已在 Apple 芯片真机观察到（见 [docs/facts.md](docs/facts.md)）。长时间防休眠实测、辅助功能输入拦截、遮黑中途锁屏真机联调、Touch ID、热插拔与崩溃恢复尚未全部跑完。第一次试用时，建议另开终端备好 `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`。
@@ -62,10 +62,12 @@ DeskVeil 常驻菜单栏（一只划掉的眼睛）。面板里有同样的按�
 | 恢复 | `Esc` |
 | 紧急恢复 | 4 秒内按 8 次 `⌘`，或运行 `desk-veil off`（不在 PATH 时用 `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`） |
 | 登录时启动 | 菜单栏图标，Start at Login |
-| 改快捷键 | 菜单栏图标，Shortcut，Change |
-| 恢复时要求 Touch ID | 菜单栏图标，Require Touch ID to Unlock |
-| 自动更新 | 菜单栏图标，Automatic Updates / Check for Updates（正式发行版） |
-| 安装 `desk-veil` 命令 | 菜单栏图标，Install CLI（只在命令还没链接时显示） |
+| 无操作自动遮黑 | 菜单栏面板，无操作自动黑屏（`关闭`、`1–30 分钟`；授辅助功能后自动忽略 AI 合成输入，看视频/开会时自动暂停） |
+| 外接 LCD 自动降背光 | 菜单栏面板 → 设置 → 外接 LCD 自动降背光（通过 DDC `VCP 0x10 = 0` 降至最低亮度，恢复时自动还原） |
+| 改快捷键 | 菜单栏面板 → 设置 → 黑屏快捷键 → 修改 |
+| 恢复时要求触控 ID | 菜单栏面板 → 设置 → 恢复需触控 ID / 密码 |
+| 自动更新 | 菜单栏面板 → 设置 → 自动检查更新 / 检查更新（正式发行版） |
+| 安装 `desk-veil` 命令 | 菜单栏面板 → 设置 → 命令行工具 (`desk-veil`) → 安装 |
 
 ### 权限
 
@@ -84,7 +86,7 @@ DeskVeil 不会自己弹权限请求。唯一的请求入口是面板里的“Op
 | --- | --- | --- |
 | Apple 内建屏 | 背光调到 0，键盘背光保持为 0，加黑色遮罩 | 全黑 |
 | 外接 OLED | 黑色遮罩 | 全黑，像素不发光 |
-| 外接 LCD | 黑色遮罩 | 画面是黑的，背光仍亮 |
+| 外接 LCD | 黑色遮罩 + DDC 最低背光（`VCP 0x10 = 0`，支持 DDC 且在设置中开启时生效） | 黑画面且背光降至最低（不断连显示器，不挪动窗口） |
 | 未知或虚拟屏 | 黑色遮罩 | 已遮住，面板类型未确认 |
 
 - 屏幕数量不限。遮黑期间新接上的屏幕会立刻被遮住，镜像的屏幕按一个画面处理。
