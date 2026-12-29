@@ -9,7 +9,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "indicator", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "settingsBuiltInOnly", "resting", "indicator", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -56,6 +56,18 @@ enum PreviewScenes {
             state.accessibilityGranted = true
             state.commandLineInstalled = false
             state.idleVeilTimeout = .fiveMinutes
+        case "resting":
+            // The OLED already rests; the LCD waits for its turn.
+            var resting = veiled
+            resting[1].mode = .ddcStandby
+            resting[1].optics = .standby
+            let checks = [
+                Check(key: "unlock", result: .pass, reason: "single_esc"),
+                Check(id: lcdID, key: "backend.ddc-rest", result: .pass, reason: "rest_scheduled"),
+            ]
+            state = PanelState(response: VeilResponse(op: .status, state: .active, scope: "all", coverage: .all,
+                                                      awake: true, input: .active, ready: true, displays: resting, checks: checks),
+                               config: AppConfig(restExternalDisplays: true))
         case "conflict", "settingsConflict":
             let checks = [
                 Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"),
@@ -78,7 +90,7 @@ enum PreviewScenes {
         case "empty":
             // No display at all: the list shows its empty message and the veil button is disabled.
             state = PanelState(response: VeilResponse(op: .status, displays: [], message: "No displays are connected."), config: config)
-        case "builtInOnly":
+        case "builtInOnly", "settingsBuiltInOnly":
             state = PanelState(response: VeilResponse(op: .status, displays: [idle[0]]), config: config)
         case "reconciling":
             var changing = veiled
@@ -103,7 +115,7 @@ enum PreviewScenes {
         state.canCheckForUpdates = true
         state.automaticUpdates = true
         if scene != "conflict" && scene != "settingsConflict" {
-            state.idleVeilTimeout = (scene == "idle" || scene == "settings") ? .fiveMinutes : .off
+            state.idleVeilTimeout = (scene == "idle" || scene.hasPrefix("settings")) ? .fiveMinutes : .off
         }
         state.idleVeilPauseDuringMedia = true
         return state
@@ -138,7 +150,7 @@ enum PreviewScenes {
             return window
         }
         let model = PanelModel(state: state(for: scene))
-        model.showingSettings = (scene == "settings" || scene == "settingsConflict")
+        model.showingSettings = scene.hasPrefix("settings")
         let hosting = NSHostingView(rootView: PanelView(model: model))
         let size = hosting.fittingSize
         let window = NSWindow(

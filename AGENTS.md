@@ -14,7 +14,7 @@ Facts the design relies on are in `docs/facts.md` as `F-xx`. Cite them, and add 
 | Uninstall | `sh scripts/uninstall.sh` (`make uninstall`) |
 | Script lint | `shellcheck scripts/*.sh` (`make lint`) |
 | App bundle | `macos-dev.py --repo . bundle` (from the `macos-app-dev` skill) |
-| Panel preview | `macos-dev.py --repo . preview --scene <idle\|active\|degraded\|empty\|builtInOnly\|reconciling> --snapshot <absolute prefix>` |
+| Panel preview | `macos-dev.py --repo . preview --scene <idle\|active\|degraded\|empty\|builtInOnly\|reconciling\|resting\|settings\|settingsBuiltInOnly> --snapshot <absolute prefix>` |
 | Boundary audit | `macos-dev.py --repo . diagnose --strict` |
 | Read-only checks | `build/bin.noindex/desk-veil doctor --json`, `displays --json`, `probe --json` |
 
@@ -24,7 +24,7 @@ Without a `DeskVeil Self-Signed Code Signing` identity in the keychain, set `MAC
 
 | Target | Holds | May import |
 | --- | --- | --- |
-| `VeilCore` | Identity, strategy, session reducer, input policy, DDC policy and framing, recovery journal, config, onboarding and command-link rules | Foundation |
+| `VeilCore` | Identity, EDID panel type, strategy, external rest and luminance checks, session reducer, input policy, DDC policy and framing, recovery journal, config, onboarding and command-link rules | Foundation |
 | `VeilProtocol` | CLI parser, response schema v1, Unix socket client and server | Foundation, `VeilCore` |
 | `VeilHardware` | Brightness, keyboard backlight, gamma, DDC, power assertions, restorer, diagnostics | CoreGraphics, IOKit, no AppKit |
 | `VeilMac` | Covers, display observer, input shield, shortcuts, authentication, engine | AppKit |
@@ -50,7 +50,7 @@ Breaking one of these breaks the product or someone's display. Each has a reason
 10. **`8x Command` and `desk-veil off` never ask for authentication.** They are the way out when Touch ID is unavailable.
 11. **The journal file is only touched through `JournalStore`.** Every read, write and delete holds `flock` on `recovery.lock`, never across a hardware call. Every write raises `revision`, and `save`, `amend` and `settle` name the session and revision they last saw (`JournalOwnership`); a mismatch writes nothing. Debt moves to a new session with `adopt`, in one write. A file that cannot be read is an error, never an absent journal. Never unlink `recovery.lock`.
 12. **No hardware without a watchdog.** The helper says `ready` only when both its watches are registered. Without it the session runs on covers alone (`StrategyResolver.coverOnly`). If it dies mid-session, every darkening write stops (`isSupervised`) until another one runs; restoring is always allowed.
-13. **DDC never runs on the main thread in the app.** `DDCCommander` gives each monitor a serial queue. Standby is sent only to a monitor that reads as powered on and only after the journal lists it, and `StandbyGuard` is checked again on the queue right before the write. The standby debt is cleared only after a wake succeeded. A reveal wakes every lane `attemptedKeys()` lists, with or without a display list. A monitor whose standby was rolled back is quarantined for the session.
+13. **DDC never runs on the main thread in the app.** `DDCCommander` gives each monitor a serial queue. Standby is sent only to a monitor that reads as powered on and only after the journal lists it, and `StandbyGuard` is checked again on the queue right before the write. The standby debt is cleared only after a wake succeeded. A reveal wakes every lane `attemptedKeys()` lists, with or without a display list. A monitor whose standby was rolled back is quarantined for the session. A dimmed monitor (`0x10 = 0`) is never sent to standby: it ignores DDC after waking (F-14), so its saved luminance could not be written back.
 14. **A failed display query is not an empty desk.** `InventoryReading.failed` keeps covers, plans and debt as they are. Only `.displays([])` means nothing is connected.
 15. **A display that cannot be attributed is covered, never written to.** Identical monitors are told apart by port (`display-map.json`, `DisplayObligation.route`). `isAmbiguous` displays get no baseline and no restore, values recorded without a port never match a monitor with a known twin, and a monitor is not woken through a port another monitor sits on.
 16. **Reports come from what exists.** Coverage is computed from `CoverCoordinator.coveredIDs`, and a backend whose write failed is reported as the cover alone.

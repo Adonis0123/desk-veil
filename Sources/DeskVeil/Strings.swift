@@ -60,8 +60,20 @@ enum UIStrings {
         )
     }
 
-    static func mediaPausedNotice(holder: String) -> String {
-        t("Paused while \(holder) keeps the display awake", "\(holder) 活跃中，已暂停自动黑屏")
+    static func mediaPausedNotice(holder: String, limit: MediaPauseLimit) -> String {
+        guard limit != .unlimited else {
+            return t("Paused while \(holder) keeps the display awake", "\(holder) 活跃中，已暂停自动黑屏")
+        }
+        return t("Paused by \(holder), \(mediaLimitLabel(limit)) at most", "\(holder) 活跃中，最多暂停 \(mediaLimitLabel(limit))")
+    }
+
+    static func mediaLimitLabel(_ limit: MediaPauseLimit) -> String {
+        switch limit {
+        case .thirtyMinutes: t("30 min", "30 分钟")
+        case .oneHour: t("1 hour", "1 小时")
+        case .twoHours: t("2 hours", "2 小时")
+        case .unlimited: t("No limit", "不限")
+        }
     }
 
     static func statusIndicatorText(phase: PanelState.Phase) -> String {

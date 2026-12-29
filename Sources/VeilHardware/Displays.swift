@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import IOKit
 import VeilCore
 
 /// Enumerates connected displays through CoreGraphics alone, so the headless CLI never needs AppKit.
@@ -53,6 +54,24 @@ public enum DisplayInventory {
         return (infoDictionary(id)?["IODisplayLocation"] as? String).flatMap(DisplayRoute.token(fromLocation:))
     }
 
+    /// What connected monitors declare about their panels, from the raw EDID on each port's transport node (F-24).
+    /// Identical monitors share an entry, which is harmless: they have the same panel.
+    private static func panelTechnologies() -> [EDIDSummary.Identity: PanelTechnology] {
+        var result: [EDIDSummary.Identity: PanelTechnology] = [:]
+        for name in ["IOPortTransportStateDisplayPort", "IOPortTransportStateHDMI"] {
+            var iterator: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(name), &iterator) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iterator) }
+            while case let entry = IOIteratorNext(iterator), entry != 0 {
+                defer { IOObjectRelease(entry) }
+                guard let data = IORegistryEntryCreateCFProperty(entry, "EDID" as CFString, kCFAllocatorDefault, 0)?
+                    .takeRetainedValue() as? Data, let edid = EDIDSummary([UInt8](data)) else { continue }
+                if let technology = edid.technology { result[edid.identity] = technology }
+            }
+        }
+        return result
+    }
+
     public static func raw() -> Result<[RawDisplay], DisplayQueryError> {
         let online: [CGDirectDisplayID]
         let activeSet: Set<CGDirectDisplayID>
@@ -63,6 +82,7 @@ public enum DisplayInventory {
         case (.failure(let error), _), (_, .failure(let error)):
             return .failure(error)
         }
+        let technologies = panelTechnologies()
         return .success(online.map { id in
             let bounds = CGDisplayBounds(id)
             let mirrored = CGDisplayMirrorsDisplay(id)
@@ -79,7 +99,10 @@ public enum DisplayInventory {
                 isMain: CGDisplayIsMain(id) != 0,
                 mirrorsCGID: mirrored == kCGNullDirectDisplay ? nil : mirrored,
                 bounds: DisplayRect(x: bounds.origin.x, y: bounds.origin.y, width: bounds.width, height: bounds.height),
-                route: route(of: id)
+                route: route(of: id),
+                technology: technologies[EDIDSummary.Identity(
+                    vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id), serial: CGDisplaySerialNumber(id)
+                )]
             )
         })
     }

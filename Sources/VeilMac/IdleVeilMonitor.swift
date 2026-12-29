@@ -218,7 +218,10 @@ public final class IdleVeilMonitor {
             return max(0, ProcessInfo.processInfo.systemUptime - lastPhysicalInputAt)
         }
         if let any = CGEventType(rawValue: ~UInt32(0)) {
-            return max(0, CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: any))
+            // The system knows nothing of `resetIdleClock`. Without the cap, a reveal from a remote shell would be
+            // followed by the next veil at once.
+            let sinceReset = ProcessInfo.processInfo.systemUptime - lastPhysicalInputAt
+            return max(0, min(sinceReset, CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: any)))
         }
         return 0
     }
@@ -257,7 +260,6 @@ public final class IdleVeilMonitor {
 
         let idle = currentIdleSeconds()
         let remaining = max(0, config.timeout.seconds - idle)
-        scheduleTimer(interval: IdleVeilPolicy.pollIntervalSeconds(remaining: remaining))
 
         // During the final 15s window make sure the passive tap is awake for instant cancellation.
         if remaining <= 15, tapCoolingDown { resumeTapFromCooldown() }
@@ -278,6 +280,12 @@ public final class IdleVeilMonitor {
             activeMediaHolder = media
             if panelOpen { onStateChange?() }
         }
+
+        // While a video holds auto-veil back, the next decision is as far away as the pause limit.
+        let untilTrigger = IdleVeilPolicy.triggerThreshold(config: config, mediaHolder: media).map { max(0, $0 - idle) }
+        // The normal deadline still gets fine steps, so a video that ends just before it leaves a countdown.
+        let next = min(untilTrigger ?? .infinity, remaining > 0 ? remaining : .infinity)
+        scheduleTimer(interval: IdleVeilPolicy.pollIntervalSeconds(remaining: next))
 
         // Far from trigger: no need to query CGSession or SecureInput until approaching countdown.
         guard remaining <= 15 else {

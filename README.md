@@ -75,7 +75,7 @@ Prefer compiling locally? See [Building from source](#building-from-source) belo
 ## Daily use
 
 1. Press <kbd>⌃⌥L</kbd> when you step away, or set **Auto-Veil** (`1–30 min`) on the main panel so DeskVeil steps in automatically when you leave the desk.
-2. Your Mac stays unlocked and awake and agents keep working. Built-in displays turn off their backlight, external OLEDs show pure black (pixels off), and DDC-capable external LCDs dim to minimum backlight.
+2. Your Mac stays unlocked and awake and agents keep working. Built-in displays turn off their backlight, external OLEDs show pure black, and DDC-capable external LCDs dim to minimum backlight.
 3. Press <kbd>Esc</kbd> when you are back.
 
 DeskVeil lives in the menu bar (the crossed-out eye icon) and automatically follows your macOS language (English / Simplified Chinese). You can also open the panel from Spotlight by typing “DeskVeil”.
@@ -87,8 +87,10 @@ The main panel keeps daily controls compact (**Veil Displays**, **Auto-Veil**, a
 | Veil | <kbd>⌃⌥L</kbd>, **Veil Displays** in the menu bar panel, or `desk-veil on` |
 | Reveal | <kbd>Esc</kbd> |
 | Emergency reveal | Press <kbd>⌘</kbd> 8 times within 4 seconds, or run `desk-veil off` (or `/Applications/DeskVeil.app/Contents/Helpers/desk-veil off`) |
-| Auto-veil after inactivity | Main panel **Auto-Veil** (`Off`, `1–30 min`; ignores AI agent input when Accessibility is granted, pauses during videos/calls, and warns on macOS sleep-timer conflicts) |
-| External LCD backlight dimming | **Settings → Dim external LCD backlight** (on by default; DDC `VCP 0x10 = 0`, restored on reveal or crash) |
+| Auto-veil after inactivity | Main panel **Auto-Veil** (`Off`, `1–30 min`; ignores AI agent input when Accessibility is granted, pauses during videos/calls for at most 1 hour by default, and warns on macOS sleep-timer conflicts) |
+| External LCD backlight dimming | **Settings → Dim external LCD backlight** (on by default; DDC `VCP 0x10 = 0`, checked once a minute, restored on reveal or crash) |
+| Rest external displays | **Settings → Rest external displays** (**experimental**, off by default; DDC standby after 5 minutes veiled, woken on reveal) |
+| Correct a panel type | **Settings →** the monitor's row **→ OLED / LCD**, when the automatic detection is wrong |
 | Block physical input | Main panel **Allow** banner or **Settings → Accessibility → Open** |
 | Change the shortcut | **Settings → Shortcut → Change** |
 | Ask for Touch ID on reveal | **Settings → Require Touch ID to unlock** |
@@ -109,17 +111,19 @@ DeskVeil never asks for permissions on its own. Accessibility is requested only 
 
 | Display | Default behavior | Optical result |
 | --- | --- | --- |
-| Built-in Apple display | Backlight to 0, keyboard backlight held at 0, non-opaque black cover | Black (`0 nits`) |
-| External OLED | Non-opaque pure black (`#000000`) cover | Black, pixels off |
+| Built-in Apple display | Backlight to 0, keyboard backlight held at 0, non-opaque black cover | Backlight level 0; light output not measured |
+| External OLED | Non-opaque pure black (`#000000`) cover | Black pixels, which an OLED does not light; light output not measured |
 | External LCD | Non-opaque black cover + DDC minimum luminance (`VCP 0x10 = 0`, when DDC is available and enabled in Settings) | Black picture with backlight dimmed to minimum (no display disconnect or window drift) |
 | Unknown or virtual | Non-opaque black cover | Covered, panel type unverified |
 
 - Works with any number of displays. Displays attached while veiled are covered immediately, and mirrored displays are treated as one surface.
 - Screen captures (`ScreenCaptureKit` / `CGWindowListCreateImage`) still see the live desktop under the cover, so AI agents are not blinded.
 - Physical keyboard, pointer, scroll, and media-key input (`PID == 0`) is swallowed once Accessibility is granted, while synthetic input posted by other processes (`PID > 0`) passes untouched.
-- **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (verified live across a continuous 1h20m desktop veil session on AC with active `cua-driver` and browser captures). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** prevent lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input), Lock hot corners, or enterprise MDM policies.
+- **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (observed by the maintainer across a 1h20m veil session on AC with active `cua-driver` and browser captures). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** prevent lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input), Lock hot corners, or enterprise MDM policies.
 - **Automatic reveal when macOS locks:** If macOS locks, switches users, or puts displays to sleep while veiled, DeskVeil immediately reveals and restores brightness, keyboard backlight, DDC luminance, cursor, and covers so the Lock Screen stays bright and unlocking lands straight on your desktop. Arming while already locked is refused.
 - **Crash recovery:** Original brightness, keyboard backlight, DDC luminance, gamma tables, and monitor standby are saved to an owner-only recovery journal before any hardware changes. A watchdog helper restores them if the app crashes or is killed; without a running watchdog, DeskVeil falls back to black covers alone.
+- **Panel care:** A black picture leaves no still image on an OLED to burn in, but the monitor stays powered. Several makers run OLED pixel maintenance only in standby or after power-off, so give an OLED real off time after a long veil. **Rest external displays** sends monitors to standby, but whether that starts their pixel maintenance has not been verified. An LCD at minimum backlight may still be lit, depending on the monitor.
+- **Panel type:** Your choice in Settings comes first, then names that mark a virtual display, then the type the monitor declares in its EDID, then its name.
 - **Identical monitors:** Two monitors of the same model are distinguished by port route. If they cannot be told apart, both are covered without changing hardware so a baseline can never be restored onto the wrong monitor.
 
 ## Command line
@@ -185,12 +189,13 @@ DeskVeil resolves private macOS display/backlight/DDC symbols at runtime. If an 
 
 ## Known issues & experimental options
 
-Default `auto` mode uses built-in backlight dimming, non-opaque pure black covers, and optional DDC minimum luminance (`VCP 0x10 = 0`, never disconnecting DisplayPort/HDMI) for external LCDs; it never sends DDC standby (`0xD6 = 4`) or gamma writes unless explicitly requested. The following opt-in options remain **experimental**:
+Default `auto` mode uses built-in backlight dimming, non-opaque pure black covers, and optional DDC minimum luminance (`VCP 0x10 = 0`, never disconnecting DisplayPort/HDMI) for external LCDs; it never sends DDC standby (`0xD6 = 4`) or gamma writes unless you ask for them or turn on **Rest external displays**. The following opt-in options remain **experimental**:
 
-- `--mode ddc-standby`: rapid hotplug quarantine and replacement-monitor fallback wake still have edge cases; default `auto` already turns off OLED pixels and dims DDC LCDs without risking HPD disconnects.
+- `--mode ddc-standby`: rapid hotplug quarantine and replacement-monitor fallback wake still have edge cases; default `auto` already shows black on OLEDs and dims DDC LCDs without risking HPD disconnects.
+- **Rest external displays**: long standbys and wakes with several monitors have not been measured. If a monitor rejects standby or the layout changes, it is not sent to standby again in that session. The monitor must sit on a port DeskVeil can identify.
 - `--require-auth` / **Require Touch ID to unlock**: prompt-cutout polling runs at 100 ms and retry handling after a failed DDC wake is still being hardened; unverified on real hardware.
 - `--mode gamma` on two identical monitors without distinct port routes: recovery-only discovery can lose twin ambiguity after a hotplug.
-- Hardware verification status is recorded in [docs/facts.md](docs/facts.md). Built-in backlight dimming, OLED pure-black cover capture pass-through, external LCD DDC `0x10 = 0` dimming/restore, and a 1h20m AC desktop soak with live AI automation have been observed on macOS 27.2.1; battery-mode long soak and Touch ID prompt cutout remain unverified.
+- Hardware verification status is recorded in [docs/facts.md](docs/facts.md). Built-in backlight control, capture through the cover and a short external LCD dim were measured on macOS 27.2.1. The maintainer also observed a 1h20m AC session with live AI automation, but no measurement of it is recorded there. Light output, long battery sessions, long DDC standby and the Touch ID prompt cutout remain unverified.
 
 ## How it works
 

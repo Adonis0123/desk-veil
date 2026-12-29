@@ -182,6 +182,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.config.dimExternalLCD = enabled
             self.saveConfig()
         }
+        model.setRestExternalDisplays = { [weak self] enabled in
+            guard let self else { return }
+            self.config.restExternalDisplays = enabled
+            self.saveConfig()
+        }
+        model.setDisplayKind = { [weak self] id, kind in
+            guard let self else { return }
+            self.config.kinds[id] = kind
+            self.saveConfig()
+        }
+        model.setMediaPauseLimit = { [weak self] limit in
+            guard let self else { return }
+            self.config.idleVeil.mediaPauseLimit = limit
+            self.idleMonitor.update(config: self.config.idleVeil)
+            self.saveConfig()
+        }
         model.setShowVeilIndicator = { [weak self] enabled in
             guard let self else { return }
             self.config.showVeilIndicator = enabled

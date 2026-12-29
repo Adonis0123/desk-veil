@@ -59,6 +59,14 @@ public final class DDCCommander: @unchecked Sendable {
         case failed
     }
 
+    public enum LuminanceCheck: Sendable, Equatable {
+        case held
+        /// Something raised the backlight. Pass the ticket to `sendLuminanceZero`.
+        case raised(ticket: Int)
+        case unanswered
+        case cancelled
+    }
+
     public enum LuminanceRestoreOutcome: Sendable, Equatable {
         case restored
         case notNeeded
@@ -221,6 +229,26 @@ public final class DDCCommander: @unchecked Sendable {
             guard endpoint.setLuminance(0) else { return Self.finish(.failed, completion) }
             withLock { lane.luminanceState.didSend() }
             Self.finish(.sent, completion)
+        }
+    }
+
+    /// Reads the backlight of a monitor that was dimmed. It only reads: lowering it again is a separate write, so
+    /// the main thread can check the journal and the watchdog in between.
+    public func checkLuminance(_ target: Target, guard conditions: LuminanceGuard,
+                               completion: @escaping @MainActor @Sendable (LuminanceCheck) -> Void) {
+        let lane = lane(target.key)
+        let ticket = withLock { lane.luminanceState.request() }
+        lane.queue.async { [self] in
+            let endpoint: DDCEndpoint? = withLock {
+                guard conditions.permits(context), lane.luminanceState.maySend(ticket: ticket) else { return nil }
+                return lane.luminanceEndpoint
+            }
+            guard let endpoint else { return Self.finish(.cancelled, completion) }
+            let reply = endpoint.read(DDCPolicy.luminance)
+            if case .value(0, _) = reply { return Self.finish(.held, completion) }
+            // The same bounds as for a baseline: a value out of range says nothing about the backlight.
+            guard DDCPolicy.dimmableLuminance(from: reply) != nil else { return Self.finish(.unanswered, completion) }
+            Self.finish(.raised(ticket: ticket), completion)
         }
     }
 

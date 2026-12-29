@@ -23,7 +23,17 @@ struct PanelState: Equatable {
         var isProtected: Bool
     }
 
+    /// An external monitor whose panel type the owner can set.
+    struct KindChoice: Equatable, Identifiable {
+        var id: String
+        var name: String
+        var current: DisplayKind
+        /// Nil while DeskVeil decides by itself.
+        var chosen: DisplayKind?
+    }
+
     var phase: Phase = .idle
+    var kindChoices: [KindChoice] = []
     var rows: [Row] = []
     var hasExternalDisplay = false
     var hotkey = Hotkey.standard.display
@@ -31,10 +41,12 @@ struct PanelState: Equatable {
     var requireAuth = false
     var ownerAuthAvailable = true
     var dimExternalLCD = true
+    var restExternalDisplays = false
     var showVeilIndicator = true
     var uiLanguage: UILanguage = .system
     var idleVeilTimeout: IdleVeilTimeout = .off
     var idleVeilPauseDuringMedia = true
+    var idleVeilMediaPauseLimit: MediaPauseLimit = .oneHour
     var idleVeilConflictMinutes: Int?
     var idleVeilRecommendedTimeout: IdleVeilTimeout?
     var idleVeilMediaHolder: String?
@@ -46,7 +58,7 @@ struct PanelState: Equatable {
     /// Whether `desk-veil` is reachable from a shell. True until the installed app has looked.
     var commandLineInstalled = true
     var commandLineInstallAvailable = false
-    var appVersion = "0.1.3"
+    var appVersion = "0.1.4"
     var updateChannel: UpdateChannel = .local
     var canCheckForUpdates = false
     var automaticUpdates = false
@@ -114,13 +126,16 @@ struct PanelState: Equatable {
             : UIStrings.t("Esc reveals · CLI: desk-veil off · AI stays active", "按 Esc 恢复 · 终端 desk-veil off · 不影响 AI")
     }
 
-    static func modeLabel(_ mode: AppliedMode, kind: DisplayKind, ddcDimmed: Bool) -> String {
+    static func modeLabel(_ mode: AppliedMode, kind: DisplayKind, ddcDimmed: Bool, willRest: Bool) -> String {
         switch mode {
         case .none:
             return UIStrings.t("Not covered", "未覆盖")
         case .brightness:
             return UIStrings.t("Backlight off + cover", "关闭背光 + 黑罩")
         case .overlay:
+            if willRest {
+                return UIStrings.t("Cover, standby after 5 min", "纯黑遮罩，5 分钟后待机")
+            }
             if kind == .oled {
                 return UIStrings.t("Black pixels (OLED off)", "纯黑关像素")
             }
@@ -169,7 +184,7 @@ struct PanelState: Equatable {
     }
 
     /// `fault` is the reason of the display's failed `backend` check, if it has one.
-    private static func row(_ display: DisplayReport, veiled: Bool, fault: String?, ddcDimmed: Bool) -> Row {
+    private static func row(_ display: DisplayReport, veiled: Bool, fault: String?, ddcDimmed: Bool, willRest: Bool) -> Row {
         let name = display.name.isEmpty ? UIStrings.t("Unnamed Display", "未命名显示器") : display.name
         let status: String
         var warning = false
@@ -212,7 +227,7 @@ struct PanelState: Equatable {
                 }
             }
         }
-        let detail = Self.modeLabel(display.mode, kind: display.kind, ddcDimmed: ddcDimmed)
+        let detail = Self.modeLabel(display.mode, kind: display.kind, ddcDimmed: ddcDimmed, willRest: willRest)
         return Row(
             id: display.id,
             name: name,
@@ -239,7 +254,12 @@ struct PanelState: Equatable {
             let ddcDimmed = response.checks.contains {
                 $0.id == display.id && $0.key == "backend.ddc-dim" && $0.result == .pass
             }
-            return Self.row(display, veiled: veiled, fault: fault, ddcDimmed: ddcDimmed)
+            let willRest = response.checks.contains { $0.id == display.id && $0.key == "backend.ddc-rest" && $0.result == .pass }
+            return Self.row(display, veiled: veiled, fault: fault, ddcDimmed: ddcDimmed, willRest: willRest)
+        }
+        kindChoices = response.displays.filter { $0.online && $0.kind != .builtIn }.map {
+            KindChoice(id: $0.id, name: $0.name.isEmpty ? UIStrings.t("Unnamed Display", "未命名显示器") : $0.name,
+                       current: $0.kind, chosen: config.kinds[$0.id])
         }
         displayListFailed = response.checks.contains { $0.key == "displays.enumeration" && $0.result == .fail }
         hotkeyRegistered = response.checks.first { $0.key == "toggle.key" }.map { $0.result == .pass } ?? true
@@ -247,10 +267,12 @@ struct PanelState: Equatable {
         hotkey = config.hotkey.display
         requireAuth = config.requireAuth
         dimExternalLCD = config.dimExternalLCD
+        restExternalDisplays = config.restExternalDisplays
         showVeilIndicator = config.showVeilIndicator
         uiLanguage = config.uiLanguage
         idleVeilTimeout = config.idleVeil.timeout
         idleVeilPauseDuringMedia = config.idleVeil.pauseDuringMedia
+        idleVeilMediaPauseLimit = config.idleVeil.mediaPauseLimit
         let unlock = response.checks.first { $0.key == "unlock" }
         sessionRequiresAuth = veiled ? unlock?.reason == "esc_then_owner_auth" : config.requireAuth
         escapeReveals = unlock.map { $0.result == .pass } ?? true
@@ -276,6 +298,9 @@ final class PanelModel: ObservableObject {
     var toggleVeil: () -> Void = {}
     var setRequireAuth: (Bool) -> Void = { _ in }
     var setDimExternalLCD: (Bool) -> Void = { _ in }
+    var setRestExternalDisplays: (Bool) -> Void = { _ in }
+    var setDisplayKind: (String, DisplayKind?) -> Void = { _, _ in }
+    var setMediaPauseLimit: (MediaPauseLimit) -> Void = { _ in }
     var setShowVeilIndicator: (Bool) -> Void = { _ in }
     var setUILanguage: (UILanguage) -> Void = { _ in }
     var setIdleVeilTimeout: (IdleVeilTimeout) -> Void = { _ in }

@@ -290,7 +290,7 @@ struct PanelView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
-                        Text(UIStrings.mediaPausedNotice(holder: holder))
+                        Text(UIStrings.mediaPausedNotice(holder: holder, limit: state.idleVeilMediaPauseLimit))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -436,7 +436,21 @@ struct PanelView: View {
     private var settingsView: some View {
         VStack(alignment: .leading, spacing: 11) {
             settingsHeader
+            // Tall with several monitors, so it scrolls instead of running off a small screen.
+            ScrollView(.vertical) { settingsGroups }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: Self.settingsHeightLimit)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
+    private static var settingsHeightLimit: CGFloat {
+        // The panel can open on any screen, so the shortest one sets the limit.
+        max(320, (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 90)
+    }
+
+    private var settingsGroups: some View {
+        VStack(alignment: .leading, spacing: 11) {
             // Group 1: Protection & Auto-Veil
             settingsSection(UIStrings.t("Protection", "护屏与自动黑屏")) {
                 settingsRow(UIStrings.t("Auto-Veil After", "无操作自动黑屏")) {
@@ -466,6 +480,23 @@ struct PanelView: View {
                         subtitle: nil,
                         isOn: Binding(get: { state.idleVeilPauseDuringMedia }, set: { model.setIdleVeilPauseDuringMedia($0) })
                     )
+                    if state.idleVeilPauseDuringMedia {
+                        cardDivider(inset: 11)
+                        settingsRow(UIStrings.t("Pause at most", "最长暂停")) {
+                            Picker(UIStrings.t("Pause at most", "最长暂停"), selection: Binding(
+                                get: { state.idleVeilMediaPauseLimit },
+                                set: { model.setMediaPauseLimit($0) }
+                            )) {
+                                ForEach(MediaPauseLimit.allCases, id: \.self) { limit in
+                                    Text(UIStrings.mediaLimitLabel(limit)).tag(limit)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 92)
+                        }
+                    }
                 }
 
                 cardDivider(inset: 11)
@@ -474,6 +505,21 @@ struct PanelView: View {
                     subtitle: UIStrings.t("Uses DDC minimum brightness; restores on reveal.", "通过 DDC 降至最低亮度，恢复时自动还原。"),
                     isOn: Binding(get: { state.dimExternalLCD }, set: { model.setDimExternalLCD($0) })
                 )
+
+                if !state.kindChoices.isEmpty {
+                    cardDivider(inset: 11)
+                    settingsToggleRow(
+                        title: UIStrings.t("Rest external displays (experimental)", "外接屏延时待机（实验）"),
+                        subtitle: UIStrings.t("DDC standby after 5 min veiled; wakes on reveal.", "黑屏 5 分钟后用 DDC 待机，恢复时唤醒。"),
+                        isOn: Binding(get: { state.restExternalDisplays }, set: { model.setRestExternalDisplays($0) }),
+                        disabled: state.isVeiled
+                    )
+                }
+
+                ForEach(state.kindChoices) { choice in
+                    cardDivider(inset: 11)
+                    kindRow(choice)
+                }
 
                 cardDivider(inset: 11)
                 settingsToggleRow(
@@ -593,6 +639,29 @@ struct PanelView: View {
                     .buttonStyle(GhostTextButtonStyle())
             }
             .padding(.top, 1)
+        }
+    }
+
+    private func kindRow(_ choice: PanelState.KindChoice) -> some View {
+        settingsRow(
+            choice.name,
+            subtitle: choice.chosen == nil
+                ? UIStrings.t("Detected as \(PanelState.kindLabel(choice.current))", "自动识别为 \(PanelState.kindLabel(choice.current))")
+                : UIStrings.t("Panel type set by you", "面板类型由你指定")
+        ) {
+            Picker(choice.name, selection: Binding(
+                get: { choice.chosen },
+                set: { model.setDisplayKind(choice.id, $0) }
+            )) {
+                Text(UIStrings.t("Automatic", "自动")).tag(DisplayKind?.none)
+                Text("OLED").tag(DisplayKind?.some(.oled))
+                Text("LCD").tag(DisplayKind?.some(.lcd))
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .frame(width: 92)
+            .disabled(state.isVeiled)
         }
     }
 

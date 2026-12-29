@@ -91,13 +91,16 @@ public struct RawDisplay: Hashable, Sendable {
     public var bounds: DisplayRect
     /// The port the display hangs off, such as `dispext0`. Nil when the system reports none.
     public var route: String?
+    /// What the monitor says about its own panel. Nil when its EDID does not say.
+    public var technology: PanelTechnology?
 
     public init(
         cgID: UInt32, vendor: UInt32, model: UInt32, serial: UInt32, name: String,
         isBuiltIn: Bool, isOnline: Bool = true, isActive: Bool = true, isMain: Bool = false,
         mirrorsCGID: UInt32? = nil, bounds: DisplayRect = DisplayRect(x: 0, y: 0, width: 0, height: 0),
-        route: String? = nil
+        route: String? = nil, technology: PanelTechnology? = nil
     ) {
+        self.technology = technology
         self.cgID = cgID
         self.vendor = vendor
         self.model = model
@@ -220,11 +223,17 @@ public enum DisplayClassifier {
     private static let virtualMarkers = ["virtual", "sidecar", "airplay", "dummy"]
 
     /// `override` is the owner's explicit classification and always wins for external displays.
-    public static func classify(name: String, isBuiltIn: Bool, vendor: UInt32, override: DisplayKind? = nil) -> DisplayKind {
+    public static func classify(name: String, isBuiltIn: Bool, vendor: UInt32, technology: PanelTechnology? = nil,
+                                override: DisplayKind? = nil) -> DisplayKind {
         if isBuiltIn { return .builtIn }
         if let override, override != .builtIn { return override }
         let lowered = name.lowercased()
         if virtualMarkers.contains(where: lowered.contains) { return .virtual }
+        switch technology {
+        case .oled: return .oled
+        case .lcd: return .lcd
+        case nil: break
+        }
         if lowered.contains("oled") { return .oled }
         if vendor != 0, !name.isEmpty { return .lcd }
         return .unknown
@@ -297,7 +306,7 @@ public enum DisplayIdentityResolver {
             )
             let kind = DisplayClassifier.classify(
                 name: display.name, isBuiltIn: display.isBuiltIn, vendor: display.vendor,
-                override: overrides[fingerprint.publicID]
+                technology: display.technology, override: overrides[fingerprint.publicID]
             )
             return DisplaySnapshot(
                 cgID: display.cgID, fingerprint: fingerprint, name: display.name, kind: kind,

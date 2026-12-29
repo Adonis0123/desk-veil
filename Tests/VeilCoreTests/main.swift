@@ -21,6 +21,7 @@ let suites: [(String, [TestCase])] = [
     ("reporting", reportingTests),
     ("onboarding", onboardingTests),
     ("lock screen safety", lockScreenSafetyTests),
+    ("panel care", panelCareTests),
 ]
 
 // Line buffering keeps the name of a test that kills the process in the output.

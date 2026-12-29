@@ -27,22 +27,36 @@ public enum IdleVeilTimeout: Int, Codable, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// How long a video or call may hold auto-veil back, counted from the last physical input. Without a limit, an
+/// app that never lets go of its display-sleep assertion keeps a still picture lit all night.
+public enum MediaPauseLimit: Int, Codable, CaseIterable, Equatable, Sendable {
+    case thirtyMinutes = 1800
+    case oneHour = 3600
+    case twoHours = 7200
+    case unlimited = 0
+
+    public var seconds: TimeInterval? { self == .unlimited ? nil : TimeInterval(rawValue) }
+}
+
 public struct IdleVeilConfig: Codable, Equatable, Sendable {
     public var timeout: IdleVeilTimeout
     /// Pause auto-veil while browsers, video players, calls or presentations hold a display-sleep assertion.
     public var pauseDuringMedia: Bool
+    public var mediaPauseLimit: MediaPauseLimit
 
-    public init(timeout: IdleVeilTimeout = .off, pauseDuringMedia: Bool = true) {
+    public init(timeout: IdleVeilTimeout = .off, pauseDuringMedia: Bool = true, mediaPauseLimit: MediaPauseLimit = .oneHour) {
         self.timeout = timeout
         self.pauseDuringMedia = pauseDuringMedia
+        self.mediaPauseLimit = mediaPauseLimit
     }
 
-    private enum CodingKeys: String, CodingKey { case timeout, pauseDuringMedia }
+    private enum CodingKeys: String, CodingKey { case timeout, pauseDuringMedia, mediaPauseLimit }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         timeout = try container.decodeIfPresent(IdleVeilTimeout.self, forKey: .timeout) ?? .off
         pauseDuringMedia = try container.decodeIfPresent(Bool.self, forKey: .pauseDuringMedia) ?? true
+        mediaPauseLimit = try container.decodeIfPresent(MediaPauseLimit.self, forKey: .mediaPauseLimit) ?? .oneHour
     }
 }
 
@@ -98,6 +112,12 @@ public enum IdleVeilPolicy {
         }?.processName
     }
 
+    /// Idle seconds after which auto-veil fires, or nil while `mediaHolder` may hold it back for ever.
+    public static func triggerThreshold(config: IdleVeilConfig, mediaHolder: String?) -> TimeInterval? {
+        guard config.pauseDuringMedia, mediaHolder != nil else { return config.timeout.seconds }
+        return config.mediaPauseLimit.seconds.map { max($0, config.timeout.seconds) }
+    }
+
     public static func evaluate(
         config: IdleVeilConfig,
         idleSeconds: TimeInterval,
@@ -110,15 +130,17 @@ public enum IdleVeilPolicy {
         if isVeiled { return .paused(reason: "already_veiled") }
         if isLocked { return .paused(reason: "screen_locked") }
         if secureInput { return .paused(reason: "secure_input") }
-        if config.pauseDuringMedia, mediaHolder != nil { return .paused(reason: "media_active") }
+        guard let threshold = triggerThreshold(config: config, mediaHolder: mediaHolder) else {
+            return .paused(reason: "media_active")
+        }
 
         let clampedIdle = max(0, idleSeconds)
-        let threshold = config.timeout.seconds
         if clampedIdle >= threshold { return .trigger }
         let remaining = threshold - clampedIdle
         if remaining <= graceSeconds {
             return .countdown(secondsLeft: max(1, Int(ceil(remaining))))
         }
+        if config.pauseDuringMedia, mediaHolder != nil { return .paused(reason: "media_active") }
         return .waiting(remaining: remaining)
     }
 

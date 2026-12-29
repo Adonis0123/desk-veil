@@ -59,6 +59,12 @@ Reads failed at about 2.4 s and 5 s after `0xD6 = 1` and succeeded at 12 s. Desk
 **F-15. `0xD6 = 5` was never sent.**
 It is a hard power-off that can leave a monitor deaf to DDC until someone presses its button. `DDCPolicy` rejects it before any packet is built.
 
+**F-24. The raw EDID of an external monitor is readable without a permission, and DisplayID 2.x can name the panel type.**
+On macOS 27.2.1 the registry node `IOPortTransportStateDisplayPort` carries the full EDID, extensions included, in its `EDID` property. Vendor, product and serial at bytes 8 to 15 identify the monitor. A DisplayID 2.x extension may hold a Display Parameters block (`0x21`) whose payload byte 27, bits 6:4, reads 1 for LCD and 2 for OLED ([Linux DRM patch](https://lore.gitlab.freedesktop.org/drm-ai-reviews/20260520021432.1301326-2-chen-yu.chen@amd.com/t/), citing DisplayID v2.1a). The one monitor read here, a P275H2V, has a DisplayID 1.2 extension, which has no such field, so its type still comes from the name or the owner.
+
+**F-25. Dimming an external LCD to `0x10 = 0` holds for a minute and leaves captures and synthetic input working.**
+One 75-second veil on macOS 27.2.1 with a P275H2V and the built-in display. The journal recorded a luminance of 38 and a built-in brightness of 0.493. Status stayed `ready` with `luminance_dimmed` past the 60-second check, `screencapture -D` had the same mean value on both displays before and during the veil, and text typed by `cua-driver` arrived. After the reveal the built-in brightness read 0.493 and the journal was empty, so the restore write to the monitor was accepted. The next veil read 38 from the monitor as its new baseline, so the restore had taken effect.
+
 ## Input, power and permissions
 
 **F-16. An event tap at the HID location can be created with Accessibility granted.**
@@ -89,7 +95,11 @@ During a live 5m26s veil session on macOS 27.2.1 (`pmset -g log`), both `Prevent
 
 ## Not verified
 
-- Light output in every mode: the built-in panel at brightness 0, the OLED under the cover, under an all-zero table and in standby.
+- Light output in every mode: the built-in panel at brightness 0, the OLED under the cover, under an all-zero table and in standby, an external LCD at `0x10 = 0`.
+- A correction of an external LCD's luminance after something raised it. F-25 only saw it hold.
+- Resting external displays (standby after 5 minutes veiled). F-13 covers 2 seconds on one OLED. Not measured: hours of standby, captures and synthetic input during it, wake with several monitors, and whether the monitor runs its pixel maintenance in DDC standby.
+- Whether a monitor counts a black signal as idle time for pixel maintenance. ASUS, Samsung and Philips tie it to standby or power-off; none of the pages read mentions a black signal.
+- A DisplayID 2.x panel type on real hardware, and the registry node of an HDMI monitor. The parser was tested with constructed bytes.
 - Anything longer than 5 minutes of uninterrupted idle soak: AC > 21 minutes (past 10-min `displaysleep` and 20-min default screensaver) and battery > 2 minutes (past 1-min `sleep`), without unrelated assertions.
 - The lock-screen auto-reveal fix (`com.apple.screenIsLocked` / `screensDidSleep` / `CGSSessionScreenIsLocked`) on live hardware: the core lock-state rules and brightness readback guard are unit-tested, and the pre-fix symptom was captured in `pmset -g log`, but the fixed build has not yet been installed and exercised through a real lock/unlock cycle.
 - That physical input reports pid 0. No hardware event arrived during the measurement window; only the synthetic half was measured.

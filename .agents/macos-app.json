@@ -80,7 +80,10 @@
       "degraded",
       "empty",
       "builtInOnly",
-      "reconciling"
+      "reconciling",
+      "resting",
+      "settings",
+      "settingsBuiltInOnly"
     ]
   },
   "updates": {
