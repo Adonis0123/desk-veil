@@ -1,5 +1,6 @@
-# Release skeleton: a `v*` tag builds DeskVeil.app, packages a DMG and a ZIP with SHA256SUMS.txt and opens a
-# DRAFT GitHub Release. Nothing is published until a maintainer reviews the draft.
+# Release skeleton: manual `workflow_dispatch` for an existing `vX.Y.Z` tag builds DeskVeil.app, packages a
+# DMG and a ZIP with SHA256SUMS.txt and opens a DRAFT GitHub Release. Nothing is published until a maintainer
+# reviews the draft.
 #
 # Not run end to end yet. Before the first use:
 #   - `macos-26` must exist as a hosted runner label, or be replaced (see ci.yml).
@@ -12,8 +13,12 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build (vX.Y.Z)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -29,11 +34,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0 # The build number is the commit count.
-
       - name: Check configuration
         env:
           CERT: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
@@ -47,11 +50,16 @@ jobs:
               missing=1
             fi
           done
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-            || { echo "::error::tag $GITHUB_REF_NAME must match vX.Y.Z"; missing=1; }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::tag $RELEASE_TAG must match vX.Y.Z"; missing=1; }
           [[ "$SIGN_IDENTITY" != "-" ]] \
             || { echo "::error::a release must not be ad-hoc signed"; missing=1; }
           exit "$missing"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0 # The build number is the commit count.
 
       - name: Core tests
         run: sh scripts/check-core.sh
@@ -83,14 +91,14 @@ jobs:
           SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
           DESKVEIL_SPARKLE_PUBLIC_KEY: ${{ vars.DESKVEIL_SPARKLE_PUBLIC_KEY }}
         run: |
-          export DESKVEIL_VERSION="${GITHUB_REF_NAME#v}"
+          export DESKVEIL_VERSION="${RELEASE_TAG#v}"
           sh scripts/install.sh --app-dir "$RUNNER_TEMP/out" --bin-dir "$RUNNER_TEMP/bin" \
             --sign "$SIGN_IDENTITY" --no-launch
           codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/out/DeskVeil.app"
 
       - name: Package DMG, ZIP and checksums
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_TAG#v}"
           mkdir -p dist "$RUNNER_TEMP/dmg"
           ditto "$RUNNER_TEMP/out/DeskVeil.app" "$RUNNER_TEMP/dmg/DeskVeil.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
@@ -103,8 +111,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" dist/DeskVeil.dmg "dist/DeskVeil-${VERSION}.zip" dist/SHA256SUMS.txt \
+          VERSION="${RELEASE_TAG#v}"
+          gh release create "$RELEASE_TAG" dist/DeskVeil.dmg "dist/DeskVeil-${VERSION}.zip" dist/SHA256SUMS.txt \
             --draft --title "DeskVeil ${VERSION}" --generate-notes
 
       - name: Delete temporary keychain
