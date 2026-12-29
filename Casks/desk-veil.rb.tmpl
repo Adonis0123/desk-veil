@@ -29,11 +29,17 @@ __LIVECHECK_BLOCK__  depends_on macos: __DEPENDS_ON_MACOS__
 
   caveats <<~EOS
     __APP_NAME__ is a self-signed community build without Apple notarization.
-    If macOS blocks the first launch:
+    On macOS 15+, you need to approve __APP_NAME__.app once at first launch
+    (depending on the macOS version, __APP_NAME__.dmg may be blocked too):
       1. Click "Done" (do not click "Move to Trash").
-      2. Open System Settings > Privacy & Security and click "Open Anyway"
+      2. Open System Settings > Privacy & Security > Security and click
+         "Open Anyway" next to __APP_NAME__
          (Apple guide: https://support.apple.com/en-us/102445).
       3. Stop immediately if macOS warns that the file is damaged or harmful.
+
+    If downloading the DMG manually, use Safari or Chrome directly rather than
+    saving it inside sandboxed Mac App Store Feishu or WeChat (quarantine flag
+    0x0004 can cause -10810 or Operation not permitted even after Open Anyway).
 
     Veil with Control-Option-L, reveal with Esc. The desk-veil CLI is linked into your PATH.
   EOS

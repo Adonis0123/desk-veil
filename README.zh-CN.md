@@ -36,14 +36,14 @@ macOS 自带锁屏（<kbd>⌃⌘Q</kbd>）会锁住会话并让本机 AI 失去�
 
 需要 **macOS 26 或更高版本**，**Apple 芯片**。
 
-当前社区版由开发者自行签名，未经 Apple 公证。只需**[下载 DeskVeil.dmg](https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg)**（`DeskVeil-<版本号>.zip` 仅供应用内自动更新使用）。打开安装包，把 **DeskVeil** 拖进「应用程序」，再从那里启动。在屏幕顶部菜单栏找到“划掉的眼睛”图标。
+当前社区版由开发者自行签名，未经 Apple 公证。请用 **Safari 或 Chrome** 直接**[下载 DeskVeil.dmg](https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg)**（`DeskVeil-<版本号>.zip` 仅供应用内自动更新使用）。不要在 Mac App Store 版飞书、微信等沙盒聊天应用内保存安装包——沙盒可能给文件加 `0x0004` 隔离标记，导致点「仍要打开」后仍报 `-10810` 或 `Operation not permitted`；遇到这种情况，请用浏览器重新下载。
 
-**第一次打开安装包，macOS 多半会拦一下。** 弹窗提示「未打开“DeskVeil.dmg”」（英文为 “DeskVeil.dmg” Not Opened）且 Apple 无法验证其是否包含恶意软件。意思是 Apple 没有检查过此文件，并没有说查出了恶意软件。
+**在 macOS 15 及以上版本，首次启动 DeskVeil 时需要手动放行一次**（社区版安装包本身不签名，但视系统版本而定，安装包也可能被拦截）。弹窗提示「未打开“DeskVeil”」（英文为 “DeskVeil” Not Opened）且 Apple 无法验证其是否包含恶意软件。意思是 Apple 没有检查过此文件，并没有说查出了恶意软件。
 
-1. 点**「完成」（Done）**。蓝色的**「移到废纸篓」（Move to Trash）**会删掉安装包。
-2. 在终端运行 `shasum -a 256 ~/Downloads/DeskVeil.dmg`，和[对应版本的发布页](https://github.com/Adonis0123/desk-veil/releases)里 `SHA256SUMS.txt` 的 **DeskVeil.dmg** 那一行逐字比对（也可双击镜像内的 `Help 安装帮助.html` 在浏览器离线核对）。不一致就删掉文件。
-3. 一致且你信任本项目时，打开**系统设置 → 隐私与安全性**，向下滚动到「安全性」，点 `DeskVeil.dmg` 旁边的**「仍要打开」（Open Anyway）**并确认。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
-4. 把 **DeskVeil** 拖进「应用程序」再打开。如果应用也弹出同样提示，先点「完成」，再对 DeskVeil 重复第 3 步。
+1. 打开前，在终端运行 `shasum -a 256 "$HOME/Downloads/DeskVeil.dmg"`，和[对应版本的发布页](https://github.com/Adonis0123/desk-veil/releases)里 `SHA256SUMS.txt` 的 **DeskVeil.dmg** 那一行逐字比对（也可打开镜像后双击里面的 `Help 安装帮助.html` 在浏览器离线核对）。不一致就删掉文件。
+2. 打开 **DeskVeil.dmg**，把 **DeskVeil.app** 拖进「应用程序」，再推出磁盘映像。
+3. 从「应用程序」启动 **DeskVeil.app**。系统提示无法验证时，先点**「完成」（Done）**；蓝色的**「移到废纸篓」（Move to Trash）**会删掉应用。
+4. 校验值一致且你信任本项目时，打开**系统设置 → 隐私与安全性**，向下滚动到「安全性」，点 **DeskVeil** 旁的**「仍要打开」（Open Anyway）**并确认，然后在屏幕顶部菜单栏找到“划掉的眼睛”图标。若系统连 `DeskVeil.dmg` 也拦截，用同样的方法放行。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
 **如果提示文件已损坏、包含恶意软件或会损坏电脑，请立即停下来。** 不要打开这份文件。
 

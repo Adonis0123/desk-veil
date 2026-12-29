@@ -36,14 +36,14 @@ macOS Lock Screen (<kbd>⌃⌘Q</kbd>) locks the session and blinds local AI age
 
 Requires **macOS 26 or later** on **Apple silicon**.
 
-The community build is self-signed and has no Apple notarization. **[Download DeskVeil.dmg](https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg)** (`DeskVeil-<version>.zip` is strictly for in-app updates). Drag **DeskVeil** into **Applications** and open it there. Look for the crossed-out eye icon in your menu bar.
+The community build is self-signed and has no Apple notarization. **[Download DeskVeil.dmg](https://github.com/Adonis0123/desk-veil/releases/latest/download/DeskVeil.dmg)** directly in **Safari or Chrome** (`DeskVeil-<version>.zip` is strictly for in-app updates). Avoid saving it inside sandboxed Mac App Store versions of Feishu or WeChat — they may set quarantine flag `0x0004`, which can block opening with `-10810` or `Operation not permitted` even after **Open Anyway**. If you hit that error, download again in your browser.
 
-**macOS will probably block the download the first time.** The alert says “DeskVeil.dmg” Not Opened and that Apple could not verify it is free of malware. It means Apple has not checked this file, not that malware was found.
+**On macOS 15 and later, you need to approve DeskVeil at first launch** (the community disk image itself is unsigned, though depending on the macOS version it may be blocked too). The alert says “DeskVeil” Not Opened and that Apple could not verify it is free of malware. It means Apple has not checked this file, not that malware was found.
 
-1. Click **Done**. The blue **Move to Trash** button deletes the download.
-2. Run `shasum -a 256 ~/Downloads/DeskVeil.dmg` in Terminal and compare all 64 characters with the **DeskVeil.dmg** line in `SHA256SUMS.txt` on the [matching release page](https://github.com/Adonis0123/desk-veil/releases) (or open `Help 安装帮助.html` inside the disk image to check offline). If they differ, delete the file.
-3. If they match and you trust this project, open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** next to `DeskVeil.dmg`, and confirm. See [Apple’s guidance](https://support.apple.com/en-us/102445).
-4. Drag **DeskVeil** into **Applications** and open it from there. If macOS shows the same alert for the app, click **Done** and repeat step 3 for DeskVeil.
+1. Before opening, run `shasum -a 256 "$HOME/Downloads/DeskVeil.dmg"` in Terminal and compare all 64 characters with the **DeskVeil.dmg** line in `SHA256SUMS.txt` on the [matching release page](https://github.com/Adonis0123/desk-veil/releases) (or open `Help 安装帮助.html` inside the disk image to check offline). If they differ, delete the file.
+2. Open **DeskVeil.dmg**, drag **DeskVeil.app** into **Applications**, and eject the disk image.
+3. Launch **DeskVeil.app** from **Applications**. When macOS says it cannot verify **DeskVeil**, click **Done**. The blue **Move to Trash** button deletes the app.
+4. If the checksum matches and you trust this project, open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** next to **DeskVeil**, and confirm. Look for the crossed-out eye icon in your menu bar. If macOS blocks `DeskVeil.dmg` too, approve it the same way. See [Apple’s guidance](https://support.apple.com/en-us/102445).
 
 **Stop if the alert says the file is damaged, contains malware, or will damage your Mac.** Do not open that copy.
 

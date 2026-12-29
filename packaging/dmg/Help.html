@@ -154,28 +154,28 @@
     </header>
 
     <div class="card">
-      <h2 data-lang="en">1. If macOS says “Apple could not verify DeskVeil”</h2>
-      <h2 data-lang="zh">1. 如果 macOS 提示“Apple 无法验证 DeskVeil”</h2>
-      <p data-lang="en">This community build is self-signed and not notarized by Apple. That alert means Apple has not checked the file — it does not mean malware was found.</p>
-      <p data-lang="zh">社区版由开发者自签名，未经 Apple 公证。该提示表示 Apple 没有检查过此文件，并不代表检出了恶意软件。</p>
+      <h2 data-lang="en">1. First launch: if macOS says “Apple could not verify DeskVeil”</h2>
+      <h2 data-lang="zh">1. 首次打开：如果 macOS 提示“Apple 无法验证 DeskVeil”</h2>
+      <p data-lang="en">This community build is self-signed and not notarized by Apple. On macOS 15 and later, you need to approve <strong>DeskVeil.app</strong> once at first launch (depending on the macOS version, <code>DeskVeil.dmg</code> may be blocked too). That alert means Apple has not checked the file — it does not mean malware was found.</p>
+      <p data-lang="zh">社区版由开发者自签名，未经 Apple 公证。在 macOS 15 及以上版本，首次启动 <strong>DeskVeil.app</strong> 时需要手动放行一次（视系统版本而定，<code>DeskVeil.dmg</code> 安装包也可能被拦截）。该提示表示 Apple 没有检查过此文件，并不代表检出了恶意软件。</p>
       <ol data-lang="en">
-        <li>Click <strong>Done</strong>. Never click the blue <strong>Move to Trash</strong> button.</li>
-        <li>Verify the file's SHA-256 below against <code>SHA256SUMS.txt</code> on <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a>.</li>
-        <li>If the hash matches and you trust this build, open <strong>System Settings → Privacy &amp; Security</strong>, scroll to <strong>Security</strong>, and click <strong>Open Anyway</strong> (<a href="https://support.apple.com/en-us/102445">Apple Support guide</a>).</li>
-        <li>Drag <strong>DeskVeil.app</strong> into <strong>Applications</strong> and open it from there.</li>
+        <li>Download <code>DeskVeil.dmg</code> directly from <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a> in <strong>Safari or Chrome</strong>, and verify its SHA-256 below against <code>SHA256SUMS.txt</code>. Avoid saving it inside sandboxed Mac App Store versions of Feishu or WeChat (they may attach quarantine flag <code>0x0004</code>, which can fail with <code>-10810</code> or <code>Operation not permitted</code> even after <strong>Open Anyway</strong>).</li>
+        <li>Drag <strong>DeskVeil.app</strong> into <strong>Applications</strong>, eject the disk image, and launch <strong>DeskVeil.app</strong> from <strong>Applications</strong>.</li>
+        <li>When macOS shows the alert, click <strong>Done</strong>. Never click the blue <strong>Move to Trash</strong> button.</li>
+        <li>If the SHA-256 matches and you trust this build, open <strong>System Settings → Privacy &amp; Security</strong>, scroll to <strong>Security</strong>, click <strong>Open Anyway</strong> next to <strong>DeskVeil</strong>, and confirm (<a href="https://support.apple.com/en-us/102445">Apple Support guide</a>). If macOS blocks <code>DeskVeil.dmg</code> too, approve it the same way.</li>
       </ol>
       <ol data-lang="zh">
-        <li>点击<strong>「完成」（Done）</strong>，切勿点击蓝色的<strong>「移到废纸篓」</strong>。</li>
-        <li>在下方离线核对 <code>DeskVeil.dmg</code> 的 SHA-256，并与 <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a> 同版本的 <code>SHA256SUMS.txt</code> 逐字比对。</li>
-        <li>校验一致且信任本项目时，打开<strong>系统设置 → 隐私与安全性</strong>，向下滚到「安全性」，点击<strong>「仍要打开」</strong>（<a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>）。</li>
-        <li>将 <strong>DeskVeil.app</strong> 拖入<strong>「应用程序」</strong>文件夹，再从那里启动。</li>
+        <li>请用 <strong>Safari 或 Chrome</strong> 从 <a href="https://github.com/Adonis0123/desk-veil/releases">GitHub Releases</a> 直接下载 <code>DeskVeil.dmg</code>，并在下方离线核对它与同版本 <code>SHA256SUMS.txt</code> 的 SHA-256。不要在 Mac App Store 版飞书、微信等沙盒聊天应用里保存安装包（沙盒可能给文件加上 <code>0x0004</code> 隔离标记，导致点了「仍要打开」后仍报 <code>-10810</code> 或 <code>Operation not permitted</code>；如遇到，请用浏览器重新下载）。</li>
+        <li>将 <strong>DeskVeil.app</strong> 拖入<strong>「应用程序」</strong>文件夹，推出磁盘映像，再从「应用程序」启动 <strong>DeskVeil.app</strong>。</li>
+        <li>系统弹出提示时点击<strong>「完成」（Done）</strong>，切勿点击蓝色的<strong>「移到废纸篓」</strong>。</li>
+        <li>确认来源可信且 SHA-256 一致后，打开<strong>系统设置 → 隐私与安全性</strong>，向下滚到「安全性」，点 <strong>DeskVeil</strong> 旁的<strong>「仍要打开」</strong>并确认（<a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a>）。若系统连 <code>DeskVeil.dmg</code> 也拦截，用同样的方法放行。</li>
       </ol>
-      <a class="cta" href="x-apple.systempreferences:com.apple.preference.security?Privacy_Security">
+      <a class="cta" href="x-apple.systempreferences:com.apple.preference.security?General">
         <span data-lang="en">Open Privacy &amp; Security</span>
         <span data-lang="zh">打开隐私与安全性设置</span>
       </a>
-      <div class="warn" data-lang="en">Stop immediately if macOS says the file is damaged, contains malware, or will harm your Mac — delete that copy and do not open it.</div>
-      <div class="warn" data-lang="zh">如果系统提示文件已损坏、包含恶意软件或会损坏电脑，请立即停止并删除该文件，切勿打开。</div>
+      <div class="warn" data-lang="en">Stop immediately if the checksum differs or macOS says the file is damaged, contains malware, or will harm your Mac — delete that copy and do not open it.</div>
+      <div class="warn" data-lang="zh">如果校验值不一致，或系统提示文件已损坏、包含恶意软件或会损坏电脑，请立即停止并删除该文件，切勿打开。</div>
     </div>
 
     <div class="card">

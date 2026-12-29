@@ -1,7 +1,7 @@
 # Reference cask rendered from Casks/desk-veil.rb.tmpl during releases.
 # Community build caveats follow Apple's official "Open Anyway" guidance (never bypass Gatekeeper with xattr).
 cask "desk-veil" do
-  version "0.1.4"
+  version "0.1.5"
   sha256 :no_check
 
   url "https://github.com/Adonis0123/desk-veil/releases/download/v#{version}/DeskVeil.dmg"
@@ -35,11 +35,17 @@ cask "desk-veil" do
 
   caveats <<~EOS
     DeskVeil is a self-signed community build without Apple notarization.
-    If macOS blocks the first launch:
+    On macOS 15+, you need to approve DeskVeil.app once at first launch
+    (depending on the macOS version, DeskVeil.dmg may be blocked too):
       1. Click "Done" (do not click "Move to Trash").
-      2. Open System Settings > Privacy & Security and click "Open Anyway"
+      2. Open System Settings > Privacy & Security > Security and click
+         "Open Anyway" next to DeskVeil
          (Apple guide: https://support.apple.com/en-us/102445).
       3. Stop immediately if macOS warns that the file is damaged or harmful.
+
+    If downloading the DMG manually, use Safari or Chrome directly rather than
+    saving it inside sandboxed Mac App Store Feishu or WeChat (quarantine flag
+    0x0004 can cause -10810 or Operation not permitted even after Open Anyway).
 
     Veil with Control-Option-L, reveal with Esc. The desk-veil CLI is linked into your PATH.
   EOS
