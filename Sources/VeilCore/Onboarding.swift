@@ -11,6 +11,66 @@ public enum Onboarding {
     }
 }
 
+/// Platform-neutral rectangle in global Cocoa display coordinates (origin bottom-left).
+public struct ScreenRect: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public var minX: Double { x }
+    public var maxX: Double { x + width }
+    public var midX: Double { x + width / 2 }
+    public var minY: Double { y }
+    public var maxY: Double { y + height }
+}
+
+public enum PanelPresentationMode: Equatable, Sendable {
+    case popover
+    case floatingWindow
+}
+
+/// Decides how DeskVeil presents its panel when reopened from Spotlight, Finder, Applications, or Dock.
+public enum PanelPresentationPolicy {
+    /// Reopening the app must work even while veiled so remote desktop users can inspect state or reveal.
+    public static func shouldOpenOnReopen(isPreview: Bool) -> Bool {
+        !isPreview
+    }
+
+    /// Anchors to the menu bar popover only when idle and the status item is visibly placed in the target
+    /// display's right menu bar zone; falls back to a floating window when veiled (remote desktop access),
+    /// collapsed behind a menu bar manager (e.g. `<<`), clipped under a notch, or on another display.
+    public static func modeForAppLaunch(
+        isVeiled: Bool,
+        statusButtonFrame: ScreenRect?,
+        statusWindowVisible: Bool,
+        statusWindowOccludedVisible: Bool,
+        statusWindowAlpha: Double,
+        targetScreenFrame: ScreenRect?
+    ) -> PanelPresentationMode {
+        guard !isVeiled,
+              let button = statusButtonFrame,
+              let screen = targetScreenFrame,
+              statusWindowVisible,
+              statusWindowOccludedVisible,
+              statusWindowAlpha >= 0.5,
+              button.width >= 10,
+              button.height >= 10 else {
+            return .floatingWindow
+        }
+        let inMenuBarBand = button.maxY <= screen.maxY + 6 && button.minY >= screen.maxY - 60
+        let inRightMenuZone = button.minX >= screen.midX - 20 && button.maxX <= screen.maxX + 4
+        return (inMenuBarBand && inRightMenuZone) ? .popover : .floatingWindow
+    }
+}
+
 /// Where the `desk-veil` command is linked from, and how the app links it. The app bundle carries the
 /// command in `Contents/Helpers`; a link in a `PATH` directory makes it reachable from a shell.
 public enum CommandLineLink {

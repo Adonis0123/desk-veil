@@ -191,4 +191,100 @@ let onboardingTests: [TestCase] = [
         corrupt.recordDDCLuminance(150, for: Fixture.lcd)
         try expectThrows(JournalError.malformed("display.ddcLuminance")) { try corrupt.validate() }
     }),
+    ("remote status badge defaults on and app reopen falls back to floating window when menu bar item is hidden", {
+        let legacy = Data(#"{"hotkey":{"keyCode":37,"modifiers":3,"keyLabel":"L"},"requireAuth":false,"kinds":{}}"#.utf8)
+        try expectEqual(try JSONDecoder().decode(AppConfig.self, from: legacy).showVeilIndicator, true)
+
+        let store = ConfigStore(file: temporaryDirectory().appendingPathComponent("config.json"))
+        let saved = AppConfig(showVeilIndicator: false)
+        try store.save(saved)
+        try expectEqual(store.load().showVeilIndicator, false)
+
+        try expect(PanelPresentationPolicy.shouldOpenOnReopen(isPreview: false))
+        try expect(!PanelPresentationPolicy.shouldOpenOnReopen(isPreview: true))
+
+        let screen = ScreenRect(x: 0, y: 0, width: 1512, height: 982)
+        // Idle + visible status item on right side of top menu bar -> popover.
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: 1180, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .popover
+        )
+        // Veiled + reopen from Spotlight/Applications -> always floating window for reliable remote access.
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: true,
+                statusButtonFrame: ScreenRect(x: 1180, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+        // Collapsed behind menu bar manager (`<<`) off-screen or left of notch -> floating window.
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: -4200, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: 240, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+        // Occluded under notch or faded to alpha 0 -> floating window.
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: 1180, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: false,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: 1180, y: 948, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 0.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+        // Status item sitting on another display (external display above built-in) -> floating window on target screen.
+        try expectEqual(
+            PanelPresentationPolicy.modeForAppLaunch(
+                isVeiled: false,
+                statusButtonFrame: ScreenRect(x: 1180, y: 2020, width: 24, height: 24),
+                statusWindowVisible: true,
+                statusWindowOccludedVisible: true,
+                statusWindowAlpha: 1.0,
+                targetScreenFrame: screen
+            ),
+            .floatingWindow
+        )
+    }),
 ]

@@ -19,11 +19,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var server: IPCServer?
     private let updater = Updater()
     private let idleMonitor = IdleVeilMonitor()
+    private let statusIndicator = VeilStatusIndicator()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
+    private var floatingPanel: NSPanel?
     private let model = PanelModel()
     private var previewWindow: NSWindow?
     private var signalSources: [DispatchSourceSignal] = []
+    private var reopenObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
     /// Read at launch, when the panel opens and after a change, not on every engine update.
     private var launchAtLogin = false
     private var commandLineInstalled = true
@@ -49,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             model.quit = { NSApp.terminate(nil) }
             model.state = PanelState.installationRequired
             installStatusItem()
-            updateIcon(veiled: false)
+            updateIcon(phase: .idle)
             return
         }
         // A watchdog that exits early must not kill the app through a broken pipe.
@@ -70,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         updater.start(isPreview: isPreview, needsInstallation: AppInstallGuard.shouldDeferSystemIntegration)
 
         idleMonitor.isVeiled = { [weak self] in self?.engine?.isArmed ?? false }
-        idleMonitor.isPanelVisible = { [weak self] in self?.popover.isShown ?? false }
+        idleMonitor.isPanelVisible = { [weak self] in
+            guard let self else { return false }
+            return self.popover.isShown || (self.floatingPanel?.isVisible ?? false)
+        }
         idleMonitor.useChineseHUD = { UIStrings.isChinese }
         idleMonitor.onTrigger = { [weak self] in _ = self?.engine?.arm() }
         idleMonitor.onStateChange = { [weak self] in self?.refresh() }
@@ -80,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         registerHotkey()
         startServer()
         installSignalHandlers()
+        installAppObservers()
         if PreviewSessionGuard.shouldShowMenuBarIcon(isPreview: isPreview) { installStatusItem() }
         readIntegrationState()
         refresh()
@@ -101,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         onboardingChecked = true
         DispatchQueue.main.async { [weak self] in
             guard let self, self.statusItem?.button != nil else { return }
-            if !self.popover.isShown { self.togglePopover() }
+            if !self.popover.isShown, !(self.floatingPanel?.isVisible ?? false) { self.presentPanelFromAppLaunch() }
             self.config.hasShownOnboarding = true
             // Best effort: if it cannot be saved, the panel opens once more after the next launch.
             try? self.configStore.save(self.config)
@@ -109,15 +117,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let reopenObserver {
+            DistributedNotificationCenter.default().removeObserver(reopenObserver)
+            self.reopenObserver = nil
+        }
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+            self.screenObserver = nil
+        }
+        statusIndicator.hideAll()
+        floatingPanel?.close()
         idleMonitor.stop()
         server?.stop()
         engine?.shutdown()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !isPreview, !(engine?.isArmed ?? false), !popover.isShown {
-            togglePopover()
-        }
+        guard PanelPresentationPolicy.shouldOpenOnReopen(isPreview: isPreview) else { return false }
+        presentPanelFromAppLaunch()
         return false
     }
 
@@ -131,8 +148,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard isPreview else { return }
-        PreviewSessionGuard.markClosedByUserIfLeased()
+        if isPreview {
+            PreviewSessionGuard.markClosedByUserIfLeased()
+            return
+        }
+        if (notification.object as? NSWindow) === floatingPanel {
+            stopAccessibilityTimer()
+            actionNotice = nil
+            model.showingSettings = false
+            floatingPanel = nil
+        }
     }
 
     // MARK: Wiring
@@ -140,11 +165,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private func wireModel() {
         model.toggleVeil = { [weak self] in
             guard let self else { return }
-            self.popover.performClose(nil)
+            self.closePanels()
             if let result = self.engine?.toggle(), result.exit != .ok, result.exit != .degraded, let message = result.message {
                 self.actionNotice = message
                 self.refresh()
-                if !self.popover.isShown { self.togglePopover() }
+                self.presentPanelFromAppLaunch()
             }
         }
         model.setRequireAuth = { [weak self] enabled in
@@ -155,6 +180,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         model.setDimExternalLCD = { [weak self] enabled in
             guard let self else { return }
             self.config.dimExternalLCD = enabled
+            self.saveConfig()
+        }
+        model.setShowVeilIndicator = { [weak self] enabled in
+            guard let self else { return }
+            self.config.showVeilIndicator = enabled
             self.saveConfig()
         }
         model.setUILanguage = { [weak self] language in
@@ -183,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.refresh()
         }
         model.openAccessibilitySettings = { [weak self] in
-            self?.popover.performClose(nil)
+            self?.closePanels()
             // The only place DeskVeil asks for a permission, and only because the owner pressed the button.
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -215,18 +245,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.refresh()
         }
         model.checkForUpdates = { [weak self] in
-            self?.popover.performClose(nil)
+            self?.closePanels()
             self?.updater.checkForUpdates()
         }
         model.installUpdateNow = { [weak self] in
-            self?.popover.performClose(nil)
+            self?.closePanels()
             self?.updater.installReadyUpdateNow()
         }
         model.setAutomaticUpdates = { [weak self] enabled in
             self?.updater.setAutomaticUpdates(enabled)
         }
         model.openReleases = { [weak self] in
-            self?.popover.performClose(nil)
+            self?.closePanels()
             self?.updater.openReleasesPage()
         }
         model.quit = { NSApp.terminate(nil) }
@@ -242,6 +272,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     // MARK: Popover
 
     func popoverDidShow(_ notification: Notification) {
+        startPanelMonitoring()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        stopAccessibilityTimer()
+        actionNotice = nil
+        model.showingSettings = false
+    }
+
+    private func startPanelMonitoring() {
         guard !isPreview, engine != nil else { return }
         idleMonitor.refreshNow()
         guard !PermissionProbe.accessibility else { return }
@@ -256,12 +296,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
                 self.refresh()
             }
         }
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        stopAccessibilityTimer()
-        actionNotice = nil
-        model.showingSettings = false
     }
 
     private func stopAccessibilityTimer() {
@@ -352,10 +386,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         }
     }
 
+    private func installAppObservers() {
+        reopenObserver = DistributedNotificationCenter.default().addObserver(
+            forName: AppIdentity.reopenNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, PanelPresentationPolicy.shouldOpenOnReopen(isPreview: self.isPreview) else { return }
+                self.presentPanelFromAppLaunch()
+            }
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
     // MARK: Menu bar
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = AppIdentity.statusItemAutosaveName
         item.button?.target = self
         item.button?.action = #selector(togglePopover)
         item.button?.setAccessibilityLabel("DeskVeil")
@@ -368,8 +423,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         popover.contentViewController = hosting
     }
 
+    private func closePanels() {
+        if popover.isShown { popover.performClose(nil) }
+        if let floatingPanel, floatingPanel.isVisible { floatingPanel.close() }
+    }
+
+    private func presentPanelFromAppLaunch() {
+        if let floatingPanel, floatingPanel.isVisible {
+            if engine != nil {
+                readIntegrationState()
+                refresh()
+            }
+            NSApp.activate()
+            floatingPanel.makeKeyAndOrderFront(nil)
+            return
+        }
+        let targetScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+            ?? NSScreen.main ?? NSScreen.screens.first
+        let buttonWindow = statusItem?.button?.window
+        let mode = PanelPresentationPolicy.modeForAppLaunch(
+            isVeiled: engine?.isArmed ?? false,
+            statusButtonFrame: buttonWindow.map { ScreenRect(x: $0.frame.origin.x, y: $0.frame.origin.y, width: $0.frame.width, height: $0.frame.height) },
+            statusWindowVisible: buttonWindow?.isVisible ?? false,
+            statusWindowOccludedVisible: buttonWindow?.occlusionState.contains(.visible) ?? false,
+            statusWindowAlpha: Double(buttonWindow?.alphaValue ?? 0),
+            targetScreenFrame: targetScreen.map { ScreenRect(x: $0.frame.origin.x, y: $0.frame.origin.y, width: $0.frame.width, height: $0.frame.height) }
+        )
+        switch mode {
+        case .popover:
+            if !popover.isShown { togglePopover() }
+        case .floatingWindow:
+            presentFloatingPanel(on: targetScreen)
+        }
+    }
+
+    private func presentFloatingPanel(on screen: NSScreen?) {
+        if popover.isShown { popover.performClose(nil) }
+        if engine != nil {
+            readIntegrationState()
+            refresh()
+        }
+        let panel: NSPanel
+        if let existing = floatingPanel {
+            panel = existing
+        } else {
+            let hosting = NSHostingController(rootView: PanelView(model: model))
+            hosting.sizingOptions = .preferredContentSize
+            let created = NSPanel(
+                contentRect: CGRect(origin: .zero, size: CGSize(width: PanelView.width, height: 360)),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            created.title = "DeskVeil"
+            created.isFloatingPanel = true
+            created.hidesOnDeactivate = false
+            // Strictly below CoverCoordinator's CGShieldingWindowLevel so physical screens stay 100% black
+            // while remote desktop viewers can inspect and control DeskVeil cleanly.
+            created.level = .floating
+            created.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            created.isReleasedWhenClosed = false
+            created.delegate = self
+            created.contentViewController = hosting
+            floatingPanel = created
+            panel = created
+        }
+        panel.layoutIfNeeded()
+        if let visible = (screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            let size = panel.frame.size
+            let x = visible.midX - size.width / 2
+            let y = max(visible.minY + 24, visible.maxY - size.height - 64)
+            panel.setFrameOrigin(CGPoint(x: x, y: y))
+        }
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+        startPanelMonitoring()
+    }
+
     @objc private func togglePopover() {
         guard let button = statusItem?.button else { return }
+        if let floatingPanel, floatingPanel.isVisible {
+            floatingPanel.close()
+        }
         if popover.isShown {
             popover.performClose(nil)
         } else {
@@ -384,7 +519,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
 
     private func refresh(notice: String? = nil) {
         guard let engine else { return }
-        var state = PanelState(response: engine.status(), config: config)
+        let response = engine.status()
+        var state = PanelState(response: response, config: config)
         state.hotkeyRegistered = hotkeyRegistered
         state.ownerAuthAvailable = PermissionProbe.ownerAuthentication
         state.accessibilityGranted = PermissionProbe.accessibility
@@ -410,12 +546,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         state.idleVeilMediaHolder = idleMonitor.activeMediaHolder
         if let notice = notice ?? actionNotice { state.notice = notice }
         if model.state != state { model.state = state }
-        updateIcon(veiled: state.isVeiled)
+        updateIcon(phase: state.phase)
+        statusIndicator.sync(
+            enabled: config.showVeilIndicator && !isPreview && response.state != .auth,
+            phase: state.phase,
+            coveredDisplayIDs: engine.coveredDisplayIDs
+        )
     }
 
-    private func updateIcon(veiled: Bool) {
-        let image = NSImage(systemSymbolName: veiled ? "eye.slash.fill" : "eye.slash", accessibilityDescription: "DeskVeil")
-        image?.isTemplate = true
-        statusItem?.button?.image = image
+    private func updateIcon(phase: PanelState.Phase) {
+        guard let button = statusItem?.button else { return }
+        button.toolTip = UIStrings.statusItemTooltip(phase: phase)
+        if phase == .idle {
+            let image = NSImage(systemSymbolName: "eye.slash", accessibilityDescription: "DeskVeil")
+            image?.isTemplate = true
+            button.image = image
+            return
+        }
+        let color: NSColor = switch phase {
+        case .active: .systemGreen
+        case .degraded: .systemOrange
+        case .reconciling: .systemBlue
+        case .idle: .labelColor
+        }
+        let symbolConfig = NSImage.SymbolConfiguration(paletteColors: [color])
+        let image = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: "DeskVeil")?
+            .withSymbolConfiguration(symbolConfig)
+        image?.isTemplate = false
+        button.image = image
     }
 }

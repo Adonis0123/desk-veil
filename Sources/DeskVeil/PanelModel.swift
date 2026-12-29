@@ -31,6 +31,7 @@ struct PanelState: Equatable {
     var requireAuth = false
     var ownerAuthAvailable = true
     var dimExternalLCD = true
+    var showVeilIndicator = true
     var uiLanguage: UILanguage = .system
     var idleVeilTimeout: IdleVeilTimeout = .off
     var idleVeilPauseDuringMedia = true
@@ -45,7 +46,7 @@ struct PanelState: Equatable {
     /// Whether `desk-veil` is reachable from a shell. True until the installed app has looked.
     var commandLineInstalled = true
     var commandLineInstallAvailable = false
-    var appVersion = "0.1.2"
+    var appVersion = "0.1.3"
     var updateChannel: UpdateChannel = .local
     var canCheckForUpdates = false
     var automaticUpdates = false
@@ -246,6 +247,7 @@ struct PanelState: Equatable {
         hotkey = config.hotkey.display
         requireAuth = config.requireAuth
         dimExternalLCD = config.dimExternalLCD
+        showVeilIndicator = config.showVeilIndicator
         uiLanguage = config.uiLanguage
         idleVeilTimeout = config.idleVeil.timeout
         idleVeilPauseDuringMedia = config.idleVeil.pauseDuringMedia
@@ -274,6 +276,7 @@ final class PanelModel: ObservableObject {
     var toggleVeil: () -> Void = {}
     var setRequireAuth: (Bool) -> Void = { _ in }
     var setDimExternalLCD: (Bool) -> Void = { _ in }
+    var setShowVeilIndicator: (Bool) -> Void = { _ in }
     var setUILanguage: (UILanguage) -> Void = { _ in }
     var setIdleVeilTimeout: (IdleVeilTimeout) -> Void = { _ in }
     var setIdleVeilPauseDuringMedia: (Bool) -> Void = { _ in }

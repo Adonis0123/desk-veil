@@ -5,6 +5,8 @@ import Foundation
 enum AppIdentity {
     static let bundleID = "io.github.adonis0123.deskveil"
     static let previewBundleID = "io.github.adonis0123.deskveil.preview"
+    static let statusItemAutosaveName = "io.github.adonis0123.deskveil.menubar"
+    static let reopenNotification = Notification.Name("io.github.adonis0123.deskveil.reopen")
     static let stubEnvKey = "DESKVEIL_STUBS"
     static let sceneEnvKey = "DESKVEIL_DEBUG_SCENE"
     static let darkEnvKey = "DESKVEIL_DEBUG_DARK"
@@ -119,6 +121,12 @@ enum SingleInstanceGuard {
             others = activeOthers()
         }
         if let existing = others.first {
+            DistributedNotificationCenter.default().postNotificationName(
+                AppIdentity.reopenNotification,
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true
+            )
             existing.activate()
             exit(0)
         }

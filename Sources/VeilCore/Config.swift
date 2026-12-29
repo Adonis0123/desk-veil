@@ -58,13 +58,15 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var idleVeil: IdleVeilConfig
     /// Lower external LCD backlight luminance to 0 via DDC/CI VCP 0x10 while veiled and restore on reveal.
     public var dimExternalLCD: Bool
+    /// Show a click-through, remote-visible status badge while veiled (hidden underneath covers on physical screens).
+    public var showVeilIndicator: Bool
     /// Optional UI language override for the menu bar panel and countdown HUD.
     public var uiLanguage: UILanguage
 
     public init(
         hotkey: Hotkey = .standard, requireAuth: Bool = false, kinds: [String: DisplayKind] = [:],
         hasShownOnboarding: Bool = false, idleVeil: IdleVeilConfig = IdleVeilConfig(),
-        dimExternalLCD: Bool = true, uiLanguage: UILanguage = .system
+        dimExternalLCD: Bool = true, showVeilIndicator: Bool = true, uiLanguage: UILanguage = .system
     ) {
         self.hotkey = hotkey
         self.requireAuth = requireAuth
@@ -72,11 +74,12 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.hasShownOnboarding = hasShownOnboarding
         self.idleVeil = idleVeil
         self.dimExternalLCD = dimExternalLCD
+        self.showVeilIndicator = showVeilIndicator
         self.uiLanguage = uiLanguage
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD, uiLanguage
+        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD, showVeilIndicator, uiLanguage
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +91,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         hasShownOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasShownOnboarding) ?? false
         idleVeil = try container.decodeIfPresent(IdleVeilConfig.self, forKey: .idleVeil) ?? IdleVeilConfig()
         dimExternalLCD = try container.decodeIfPresent(Bool.self, forKey: .dimExternalLCD) ?? true
+        showVeilIndicator = try container.decodeIfPresent(Bool.self, forKey: .showVeilIndicator) ?? true
         uiLanguage = try container.decodeIfPresent(UILanguage.self, forKey: .uiLanguage) ?? .system
         if !hotkey.isUsable { hotkey = .standard }
     }

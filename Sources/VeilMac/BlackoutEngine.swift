@@ -133,6 +133,9 @@ public final class BlackoutEngine {
     /// Whether the toggle shortcut is registered with the system. The app delegate sets it; status reports it.
     public var toggleHotkeyRegistered = true
 
+    /// Display IDs that currently have an on-screen black cover window.
+    public var coveredDisplayIDs: Set<CGDirectDisplayID> { covers.coveredIDs }
+
     public init(paths: VeilPaths, helper: URL?) {
         self.paths = paths
         store = JournalStore(file: paths.recovery)

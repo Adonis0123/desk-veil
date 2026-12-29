@@ -9,7 +9,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "indicator", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -117,6 +117,26 @@ enum PreviewScenes {
     }
 
     private static func makeWindow(scene: String) -> NSWindow {
+        if scene == "indicator" {
+            let text = UIStrings.statusIndicatorText(phase: .active)
+            let size = VeilStatusIndicator.pillSize(for: text)
+            let (content, _, _) = VeilStatusIndicator.makeContentView(text: text, dotColor: .systemGreen)
+            let host = NSView(frame: CGRect(origin: .zero, size: CGSize(width: size.width + 24, height: size.height + 24)))
+            content.frame = CGRect(x: 12, y: 12, width: size.width, height: size.height)
+            host.addSubview(content)
+            let window = NSWindow(
+                contentRect: host.frame,
+                styleMask: snapshotOutput == nil ? [.titled, .closable] : [.borderless],
+                backing: .buffered, defer: false
+            )
+            window.title = "DeskVeil preview: indicator"
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            if let appearance = NSApp.appearance { window.appearance = appearance }
+            return window
+        }
         let model = PanelModel(state: state(for: scene))
         model.showingSettings = (scene == "settings" || scene == "settingsConflict")
         let hosting = NSHostingView(rootView: PanelView(model: model))

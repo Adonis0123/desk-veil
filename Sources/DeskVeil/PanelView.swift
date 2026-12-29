@@ -474,6 +474,13 @@ struct PanelView: View {
                     subtitle: UIStrings.t("Uses DDC minimum brightness; restores on reveal.", "通过 DDC 降至最低亮度，恢复时自动还原。"),
                     isOn: Binding(get: { state.dimExternalLCD }, set: { model.setDimExternalLCD($0) })
                 )
+
+                cardDivider(inset: 11)
+                settingsToggleRow(
+                    title: UIStrings.t("Remote status badge", "黑屏时显示远程状态标"),
+                    subtitle: UIStrings.t("Click-through badge on remote desktop; hidden on physical screens.", "仅远程可见且鼠标穿透，物理屏完全纯黑不可见。"),
+                    isOn: Binding(get: { state.showVeilIndicator }, set: { model.setShowVeilIndicator($0) })
+                )
             }
 
             // Group 2: Unlock & Permissions

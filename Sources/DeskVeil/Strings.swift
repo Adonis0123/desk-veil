@@ -63,4 +63,22 @@ enum UIStrings {
     static func mediaPausedNotice(holder: String) -> String {
         t("Paused while \(holder) keeps the display awake", "\(holder) 活跃中，已暂停自动黑屏")
     }
+
+    static func statusIndicatorText(phase: PanelState.Phase) -> String {
+        switch phase {
+        case .active: t("DeskVeil · Veiled", "DeskVeil · 护屏中")
+        case .degraded: t("DeskVeil · Input Open", "DeskVeil · 未屏蔽键鼠")
+        case .reconciling: t("DeskVeil · Updating", "DeskVeil · 更新中")
+        case .idle: t("DeskVeil · Ready", "DeskVeil · 就绪")
+        }
+    }
+
+    static func statusItemTooltip(phase: PanelState.Phase) -> String {
+        switch phase {
+        case .idle: t("DeskVeil — Ready", "DeskVeil — 就绪")
+        case .active: t("DeskVeil — Veiled (click to open)", "DeskVeil — 护屏中（点击打开）")
+        case .degraded: t("DeskVeil — Input Open", "DeskVeil — 未屏蔽键鼠")
+        case .reconciling: t("DeskVeil — Updating", "DeskVeil — 更新中")
+        }
+    }
 }
