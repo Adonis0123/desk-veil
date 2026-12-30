@@ -1,4 +1,8 @@
-# DeskVeil
+<p align="center">
+  <img src="docs/icon.svg" width="64" height="64" alt="DeskVeil app icon">
+</p>
+
+<h1 align="center">DeskVeil</h1>
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
