@@ -61,15 +61,19 @@ public struct AppConfig: Codable, Equatable, Sendable {
     /// Send DDC-capable external monitors to standby once a veil has lasted `ExternalRest.delay`. Off by default:
     /// long standbys and wakes with several monitors have not been measured.
     public var restExternalDisplays: Bool
-    /// Show a click-through, remote-visible status badge while veiled (hidden underneath covers on physical screens).
+    /// Show a remote-visible status badge while veiled (hidden underneath covers on physical screens). A click on
+    /// it opens the settings; closing it lasts until the veil ends and does not change this value.
     public var showVeilIndicator: Bool
+    /// Where the owner dragged the badge, per display UUID: its left edge as a share of the display width.
+    public var badgePositions: [String: Double]
     /// Optional UI language override for the menu bar panel and countdown HUD.
     public var uiLanguage: UILanguage
 
     public init(
         hotkey: Hotkey = .standard, requireAuth: Bool = false, kinds: [String: DisplayKind] = [:],
         hasShownOnboarding: Bool = false, idleVeil: IdleVeilConfig = IdleVeilConfig(),
-        dimExternalLCD: Bool = true, restExternalDisplays: Bool = false, showVeilIndicator: Bool = true, uiLanguage: UILanguage = .system
+        dimExternalLCD: Bool = true, restExternalDisplays: Bool = false, showVeilIndicator: Bool = true, uiLanguage: UILanguage = .system,
+        badgePositions: [String: Double] = [:]
     ) {
         self.hotkey = hotkey
         self.requireAuth = requireAuth
@@ -80,10 +84,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.restExternalDisplays = restExternalDisplays
         self.showVeilIndicator = showVeilIndicator
         self.uiLanguage = uiLanguage
+        self.badgePositions = badgePositions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD, restExternalDisplays, showVeilIndicator, uiLanguage
+        case hotkey, requireAuth, kinds, hasShownOnboarding, idleVeil, dimExternalLCD, restExternalDisplays, showVeilIndicator, uiLanguage, badgePositions
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,6 +103,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         restExternalDisplays = try container.decodeIfPresent(Bool.self, forKey: .restExternalDisplays) ?? false
         showVeilIndicator = try container.decodeIfPresent(Bool.self, forKey: .showVeilIndicator) ?? true
         uiLanguage = try container.decodeIfPresent(UILanguage.self, forKey: .uiLanguage) ?? .system
+        badgePositions = try container.decodeIfPresent([String: Double].self, forKey: .badgePositions) ?? [:]
         if !hotkey.isUsable { hotkey = .standard }
     }
 }

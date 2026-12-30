@@ -17,6 +17,9 @@ With `isOpaque = false`, `backgroundColor = .clear` and a content view that fill
 **F-03. `sharingType = .none` is honoured by both capture paths on macOS 27.2.1.**
 A magenta `.none` panel never appeared in `screencapture -D` or `SCScreenshotManager` output on either display.
 
+**F-26. Menu bar icons are not separate windows on macOS 27.2.1.**
+`CGWindowListCopyWindowInfo` listed one full-width `Window Server` window at level 24 per display and no window for any single icon, so the status badge cannot read where the icons end. A badge at level 25 (`.statusBar`) was drawn above the menu bar on both displays.
+
 ## Built-in display and keyboard
 
 **F-04. `DisplayServicesSetBrightness(id, 0.0)` holds with auto-brightness on.**

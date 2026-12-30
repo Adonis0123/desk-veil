@@ -191,14 +191,53 @@ let onboardingTests: [TestCase] = [
         corrupt.recordDDCLuminance(150, for: Fixture.lcd)
         try expectThrows(JournalError.malformed("display.ddcLuminance")) { try corrupt.validate() }
     }),
+    ("status badge stays in the menu bar band, clear of the notch", {
+        let external = ScreenRect(x: 1512, y: -100, width: 1920, height: 1080)
+        let builtIn = ScreenRect(x: 0, y: 0, width: 1512, height: 982)
+        func frame(_ width: Double, on screen: ScreenRect, menuBar: Double, notch: Double? = nil) -> ScreenRect {
+            StatusBadgePlacement.frame(width: width, expandedWidth: 140, height: 20, screen: screen,
+                                       menuBarHeight: menuBar, notchMinX: notch)
+        }
+        try expectEqual(frame(140, on: external, menuBar: 30), ScreenRect(x: 2188, y: 955, width: 140, height: 20))
+        // An auto-hiding menu bar reserves no band.
+        try expectEqual(frame(140, on: external, menuBar: 0), ScreenRect(x: 2188, y: 958, width: 140, height: 20))
+        try expectEqual(frame(140, on: builtIn, menuBar: 32, notch: 663).maxX, 657)
+        let moved = StatusBadgePlacement.frame(width: 20, expandedWidth: 140, height: 20, screen: external,
+                                               menuBarHeight: 30, notchMinX: nil, position: 0.5)
+        try expectEqual(moved.minX, 2472)
+        // Dragged to the far right, the expanded badge still fits.
+        try expectEqual(StatusBadgePlacement.frame(width: 20, expandedWidth: 140, height: 20, screen: external,
+                                                   menuBarHeight: 30, notchMinX: nil, position: 1).minX, 3292)
+        // The dot must not move when the badge expands, or the close button lands under the pointer.
+        try expectEqual(frame(20, on: external, menuBar: 30).minX, frame(140, on: external, menuBar: 30).minX)
+        try expectEqual(frame(20, on: builtIn, menuBar: 32, notch: 663).minX,
+                        frame(140, on: builtIn, menuBar: 32, notch: 663).minX)
+    }),
+    ("a closed status badge stays closed for the veil and returns for open input or the next veil", {
+        var badge = StatusBadgeVisibility()
+        badge.update(.veiled)
+        badge.dismiss()
+        badge.update(.veiled)
+        try expect(badge.isDismissed)
+        badge.update(.inputOpen)
+        try expect(!badge.isDismissed)
+        badge.dismiss()
+        badge.update(.inputOpen)
+        try expect(badge.isDismissed)
+        badge.update(.idle)
+        badge.update(.veiled)
+        try expect(!badge.isDismissed)
+    }),
     ("remote status badge defaults on and app reopen falls back to floating window when menu bar item is hidden", {
         let legacy = Data(#"{"hotkey":{"keyCode":37,"modifiers":3,"keyLabel":"L"},"requireAuth":false,"kinds":{}}"#.utf8)
         try expectEqual(try JSONDecoder().decode(AppConfig.self, from: legacy).showVeilIndicator, true)
+        try expectEqual(try JSONDecoder().decode(AppConfig.self, from: legacy).badgePositions, [:])
 
         let store = ConfigStore(file: temporaryDirectory().appendingPathComponent("config.json"))
-        let saved = AppConfig(showVeilIndicator: false)
+        let saved = AppConfig(showVeilIndicator: false, badgePositions: ["display": 0.25])
         try store.save(saved)
         try expectEqual(store.load().showVeilIndicator, false)
+        try expectEqual(store.load().badgePositions, ["display": 0.25])
 
         try expect(PanelPresentationPolicy.shouldOpenOnReopen(isPreview: false))
         try expect(!PanelPresentationPolicy.shouldOpenOnReopen(isPreview: true))

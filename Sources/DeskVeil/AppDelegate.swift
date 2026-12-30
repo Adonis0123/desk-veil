@@ -83,6 +83,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         idleMonitor.onStateChange = { [weak self] in self?.refresh() }
         idleMonitor.start(config: config.idleVeil)
 
+        statusIndicator.onOpenSettings = { [weak self] screen in self?.presentSettings(on: screen) }
+        statusIndicator.positions = config.badgePositions
+        statusIndicator.onMove = { [weak self] positions in
+            guard let self else { return }
+            self.config.badgePositions = positions
+            self.saveConfig()
+        }
+
         wireModel()
         registerHotkey()
         startServer()
@@ -201,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         model.setShowVeilIndicator = { [weak self] enabled in
             guard let self else { return }
             self.config.showVeilIndicator = enabled
+            if enabled { self.statusIndicator.undoDismissal() }
             self.saveConfig()
         }
         model.setUILanguage = { [weak self] language in
@@ -292,6 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     func popoverDidClose(_ notification: Notification) {
+        // The popover can report its close after the floating panel has taken over the same model.
+        guard !(floatingPanel?.isVisible ?? false) else { return }
         stopAccessibilityTimer()
         actionNotice = nil
         model.showingSettings = false
@@ -471,6 +482,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         case .floatingWindow:
             presentFloatingPanel(on: targetScreen)
         }
+    }
+
+    /// The status badge was clicked. It is only visible remotely, where the menu bar popover is unreliable.
+    private func presentSettings(on screen: NSScreen?) {
+        if popover.isShown { popover.performClose(nil) }
+        model.showingSettings = true
+        presentFloatingPanel(on: screen)
     }
 
     private func presentFloatingPanel(on screen: NSScreen?) {

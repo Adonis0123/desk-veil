@@ -14,7 +14,7 @@ Facts the design relies on are in `docs/facts.md` as `F-xx`. Cite them, and add 
 | Uninstall | `sh scripts/uninstall.sh` (`make uninstall`) |
 | Script lint | `shellcheck scripts/*.sh` (`make lint`) |
 | App bundle | `macos-dev.py --repo . bundle` (from the `macos-app-dev` skill) |
-| Panel preview | `macos-dev.py --repo . preview --scene <idle\|active\|degraded\|empty\|builtInOnly\|reconciling\|resting\|settings\|settingsBuiltInOnly> --snapshot <absolute prefix>` |
+| Panel preview | `macos-dev.py --repo . preview --scene <idle\|active\|degraded\|empty\|builtInOnly\|reconciling\|resting\|settings\|settingsBuiltInOnly\|indicator\|indicatorCompact> --snapshot <absolute prefix>` |
 | Boundary audit | `macos-dev.py --repo . diagnose --strict` |
 | Read-only checks | `build/bin.noindex/desk-veil doctor --json`, `displays --json`, `probe --json` |
 

@@ -83,7 +83,9 @@
       "reconciling",
       "resting",
       "settings",
-      "settingsBuiltInOnly"
+      "settingsBuiltInOnly",
+      "indicator",
+      "indicatorCompact"
     ]
   },
   "updates": {

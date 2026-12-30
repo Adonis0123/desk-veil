@@ -9,7 +9,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "settingsBuiltInOnly", "resting", "indicator", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "settingsBuiltInOnly", "resting", "indicator", "indicatorCompact", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -129,10 +129,11 @@ enum PreviewScenes {
     }
 
     private static func makeWindow(scene: String) -> NSWindow {
-        if scene == "indicator" {
-            let text = UIStrings.statusIndicatorText(phase: .active)
-            let size = VeilStatusIndicator.pillSize(for: text)
-            let (content, _, _) = VeilStatusIndicator.makeContentView(text: text, dotColor: .systemGreen)
+        if scene.hasPrefix("indicator") {
+            let content = StatusBadgeView()
+            content.update(text: UIStrings.statusIndicatorText(phase: .active), dotColor: .systemGreen,
+                           expanded: scene == "indicator")
+            let size = content.badgeSize
             let host = NSView(frame: CGRect(origin: .zero, size: CGSize(width: size.width + 24, height: size.height + 24)))
             content.frame = CGRect(x: 12, y: 12, width: size.width, height: size.height)
             host.addSubview(content)
@@ -141,7 +142,7 @@ enum PreviewScenes {
                 styleMask: snapshotOutput == nil ? [.titled, .closable] : [.borderless],
                 backing: .buffered, defer: false
             )
-            window.title = "DeskVeil preview: indicator"
+            window.title = "DeskVeil preview: \(scene)"
             window.isOpaque = false
             window.backgroundColor = .clear
             window.isReleasedWhenClosed = false

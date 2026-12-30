@@ -85,6 +85,9 @@ enum UIStrings {
         }
     }
 
+    static var statusIndicatorOpenHint: String { t("Click for settings, drag to move", "点击打开设置，左右拖动可移位") }
+    static var statusIndicatorCloseHint: String { t("Hide until the next veil", "本次护屏不再显示") }
+
     static func statusItemTooltip(phase: PanelState.Phase) -> String {
         switch phase {
         case .idle: t("DeskVeil — Ready", "DeskVeil — 就绪")

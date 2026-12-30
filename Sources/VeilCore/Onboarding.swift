@@ -71,6 +71,52 @@ public enum PanelPresentationPolicy {
     }
 }
 
+/// Where the remote status badge sits: in the menu bar band, where app windows have no controls.
+///
+/// macOS 27 draws all menu bar icons in one window, so the window list does not say where they end (F-26).
+/// The default spot lies between typical app menus and a long row of icons, and the owner can drag the badge elsewhere.
+public enum StatusBadgePlacement {
+    /// Used when the menu bar hides itself and reserves no band.
+    public static let fallbackBandHeight = 24.0
+    static let notchGap = 6.0
+    /// Where the expanded badge ends on a display without a notch, as a share of the width.
+    static let defaultTrailingShare = 0.425
+
+    /// Both forms share their left edge: growing the other way would slide the close button under a pointer
+    /// that is about to click the dot. `position` is the left edge the owner chose, as a share of the width.
+    public static func frame(width: Double, expandedWidth: Double, height: Double, screen: ScreenRect,
+                             menuBarHeight: Double, notchMinX: Double?, position: Double? = nil) -> ScreenRect {
+        let band = menuBarHeight >= height ? menuBarHeight : max(fallbackBandHeight, height)
+        let trailing = notchMinX.map { $0 - notchGap } ?? (screen.minX + screen.width * defaultTrailingShare)
+        let wanted = position.map { screen.minX + $0 * screen.width } ?? (trailing - expandedWidth)
+        let x = max(screen.minX, min(wanted.rounded(), screen.maxX - expandedWidth))
+        return ScreenRect(x: x, y: (screen.maxY - band + (band - height) / 2).rounded(), width: width, height: height)
+    }
+}
+
+/// Whether the badge shows. The app refreshes on every engine change, so a dismissal has to outlive a refresh.
+public struct StatusBadgeVisibility: Equatable, Sendable {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case veiled
+        /// Physical input is not blocked. The owner has to learn about it even after closing the badge.
+        case inputOpen
+    }
+
+    private var phase: Phase = .idle
+    public private(set) var isDismissed = false
+
+    public init() {}
+
+    /// Closes the badge until this veil ends.
+    public mutating func dismiss() { isDismissed = true }
+
+    public mutating func update(_ next: Phase) {
+        if next == .idle || (next == .inputOpen && phase != .inputOpen) { isDismissed = false }
+        phase = next
+    }
+}
+
 /// Where the `desk-veil` command is linked from, and how the app links it. The app bundle carries the
 /// command in `Contents/Helpers`; a link in a `PATH` directory makes it reachable from a shell.
 public enum CommandLineLink {

@@ -524,7 +524,7 @@ struct PanelView: View {
                 cardDivider(inset: 11)
                 settingsToggleRow(
                     title: UIStrings.t("Remote status badge", "黑屏时显示远程状态标"),
-                    subtitle: UIStrings.t("Click-through badge on remote desktop; hidden on physical screens.", "仅远程可见且鼠标穿透，物理屏完全纯黑不可见。"),
+                    subtitle: UIStrings.t("Small dot in the menu bar, remote only. Click for settings, drag to move.", "仅远程可见，菜单栏里的小圆点；点击开设置，拖动可移位。"),
                     isOn: Binding(get: { state.showVeilIndicator }, set: { model.setShowVeilIndicator($0) })
                 )
             }
