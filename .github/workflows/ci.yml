@@ -1,9 +1,18 @@
 name: CI
 
+# Nothing the job checks reads these files, and a macOS runner can take 10 minutes to be assigned.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/*.svg'
+      - 'docs/assets/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/*.svg'
+      - 'docs/assets/**'
 
 permissions:
   contents: read
