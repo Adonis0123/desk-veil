@@ -16,6 +16,24 @@ struct PrivateSymbols: Sendable {
     typealias MainConnectionID = @convention(c) () -> Int32
     typealias SetConnectionProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
 
+    /// Window spaces. All of them or none: a space that can be created but not raised is of no use.
+    struct Spaces: Sendable {
+        typealias Create = @convention(c) (Int32, Int32, CFDictionary?) -> UInt64
+        typealias SetLevel = @convention(c) (Int32, UInt64, Int32) -> Void
+        typealias GetLevel = @convention(c) (Int32, UInt64) -> Int32
+        typealias Destroy = @convention(c) (Int32, UInt64) -> Void
+        typealias Show = @convention(c) (Int32, CFArray) -> Void
+        typealias AddWindows = @convention(c) (Int32, CFArray, CFArray) -> Void
+
+        let create: Create
+        let setLevel: SetLevel
+        let getLevel: GetLevel
+        let destroy: Destroy
+        let show: Show
+        let addWindows: AddWindows
+        let lockScreenLevel: Int32
+    }
+
     let getBrightness: GetBrightness?
     let setBrightness: SetBrightness?
     let canChangeBrightness: CanChangeBrightness?
@@ -25,6 +43,7 @@ struct PrivateSymbols: Sendable {
     let avServiceWrite: AVServiceI2C?
     let mainConnectionID: MainConnectionID?
     let setConnectionProperty: SetConnectionProperty?
+    let spaces: Spaces?
     let hasKeyboardBrightnessClient: Bool
 
     static let shared = PrivateSymbols()
@@ -50,10 +69,23 @@ struct PrivateSymbols: Sendable {
         avServiceWrite = resolve(global, "IOAVServiceWriteI2C", as: AVServiceI2C.self)
         mainConnectionID = resolve(global, "CGSMainConnectionID", as: MainConnectionID.self)
         setConnectionProperty = resolve(global, "CGSSetConnectionProperty", as: SetConnectionProperty.self)
+        if let create = resolve(global, "CGSSpaceCreate", as: Spaces.Create.self),
+           let setLevel = resolve(global, "CGSSpaceSetAbsoluteLevel", as: Spaces.SetLevel.self),
+           let getLevel = resolve(global, "CGSSpaceGetAbsoluteLevel", as: Spaces.GetLevel.self),
+           let destroy = resolve(global, "CGSSpaceDestroy", as: Spaces.Destroy.self),
+           let show = resolve(global, "CGSShowSpaces", as: Spaces.Show.self),
+           let addWindows = resolve(global, "CGSAddWindowsToSpaces", as: Spaces.AddWindows.self),
+           let lockScreenLevel = dlsym(global, "kSLSSpaceAbsoluteLevelScreenLock") {
+            spaces = Spaces(create: create, setLevel: setLevel, getLevel: getLevel, destroy: destroy, show: show,
+                            addWindows: addWindows, lockScreenLevel: lockScreenLevel.load(as: Int32.self))
+        } else {
+            spaces = nil
+        }
         hasKeyboardBrightnessClient = NSClassFromString("KeyboardBrightnessClient") != nil
     }
 
     var hasBrightness: Bool { getBrightness != nil && setBrightness != nil }
     var hasDDC: Bool { avServiceCreate != nil && avServiceRead != nil && avServiceWrite != nil }
+    var hasCoverSpace: Bool { mainConnectionID != nil && spaces != nil }
     var hasBackgroundCursor: Bool { mainConnectionID != nil && setConnectionProperty != nil }
 }

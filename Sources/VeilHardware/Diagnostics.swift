@@ -72,6 +72,8 @@ public enum Diagnostics {
                   reason: symbols.hasDDC ? "resolved" : "missing"),
             Check(key: "symbols.cursor-background", result: symbols.hasBackgroundCursor ? .pass : .fail,
                   reason: symbols.hasBackgroundCursor ? "resolved" : "missing"),
+            Check(key: "symbols.cover-space", result: symbols.hasCoverSpace ? .pass : .fail,
+                  reason: symbols.hasCoverSpace ? "resolved" : "missing"),
             Check(key: "symbols.display-info", result: symbols.createInfoDictionary != nil ? .pass : .fail,
                   reason: symbols.createInfoDictionary != nil ? "resolved" : "missing"),
         ]

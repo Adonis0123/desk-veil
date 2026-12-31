@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import VeilHardware
 
 /// Fills its bounds with opaque sRGB black while reporting itself as non-opaque.
 final class BlackFillView: NSView {
@@ -29,6 +30,8 @@ final class CoverPanel: NSPanel {
 public final class CoverCoordinator {
     private var panels: [CGDirectDisplayID: CoverPanel] = [:]
     private var absorbsMouse = false
+    /// Lifts the covers above system permission dialogs (F-27). Nil leaves them at the shielding level alone.
+    private lazy var space = CoverSpace()
 
     public init() {}
 
@@ -61,6 +64,29 @@ public final class CoverCoordinator {
         return panel
     }
 
+    private func installPanel(id: CGDirectDisplayID, frame: CGRect) {
+        let panel = makePanel(frame: frame)
+        panel.orderFrontRegardless()
+        panels[id] = panel
+        guard let space else { return }
+        space.add(windowNumber: panel.windowNumber)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard let self, let panel, self.panels[id] === panel else { return }
+                self.replaceIfLost(panel, on: id)
+            }
+        }
+    }
+
+    /// A cover the raised space does not show protects nothing. A plain one at the shielding level takes over.
+    private func replaceIfLost(_ panel: CoverPanel, on id: CGDirectDisplayID) {
+        guard !CoverSpace.isOnScreen(windowNumber: panel.windowNumber) else { return }
+        let plain = makePanel(frame: panel.frame)
+        plain.orderFrontRegardless()
+        panels[id] = plain
+        panel.orderOut(nil)
+    }
+
     /// Makes the covers match `targets`: adds missing ones, drops the rest and refits every frame.
     ///
     /// A display without a usable frame gets no cover and is dropped from `coveredIDs`, which is what status
@@ -77,10 +103,12 @@ public final class CoverCoordinator {
                 panels[id] = nil
                 continue
             }
-            let panel = panels[id] ?? makePanel(frame: frame)
-            if panel.frame != frame { panel.setFrame(frame, display: true) }
-            panel.orderFrontRegardless()
-            panels[id] = panel
+            if let panel = panels[id] {
+                if panel.frame != frame { panel.setFrame(frame, display: true) }
+                panel.orderFrontRegardless()
+            } else {
+                installPanel(id: id, frame: frame)
+            }
         }
     }
 
