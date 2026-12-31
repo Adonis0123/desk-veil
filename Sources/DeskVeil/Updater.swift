@@ -24,7 +24,7 @@ final class Updater: NSObject, @MainActor SPUUpdaterDelegate, @MainActor SPUStan
     private(set) var readyToInstallVersion: String?
 
     var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.5"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.6"
     }
 
     func start(isPreview: Bool, needsInstallation: Bool) {
