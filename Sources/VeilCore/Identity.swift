@@ -73,6 +73,11 @@ public struct DisplayRect: Hashable, Codable, Sendable {
         self.width = width
         self.height = height
     }
+
+    /// The right and bottom edges belong to the neighbouring display, as in CoreGraphics.
+    public func contains(x pointX: Double, y pointY: Double) -> Bool {
+        pointX >= x && pointX < x + width && pointY >= y && pointY < y + height
+    }
 }
 
 /// What the system reports for one connected sink before identity resolution.

@@ -514,6 +514,28 @@ let policyGuardTests: [TestCase] = [
         try expectEqual(lease.hideCalls, 2)
         try expectEqual(lease.showCalls, 2)
     }),
+    ("the prompt's pointer is visible on the prompt's display only", {
+        let builtIn = DisplayRect(x: 0, y: 0, width: 1512, height: 982)
+        try expect(builtIn.contains(x: 0, y: 0) && builtIn.contains(x: 1511.9, y: 981.9))
+        try expect(!builtIn.contains(x: 300, y: -1) && !builtIn.contains(x: 1512, y: 500) && !builtIn.contains(x: 5, y: 982))
+
+        var lease = CursorLeaseCounter()
+        try expectEqual(lease.promptAction(onPromptDisplay: true), .none)
+        try expect(lease.acquire())
+        lease.confirmHide(true)
+        try expectEqual(lease.promptAction(onPromptDisplay: false), .none)
+        try expectEqual(lease.promptAction(onPromptDisplay: true), .show)
+        try expect(lease.suspend())
+        try expectEqual(lease.promptAction(onPromptDisplay: true), .none)
+        try expectEqual(lease.promptAction(onPromptDisplay: false), .hide)
+        lease.confirmResume(false)
+        try expectEqual(lease.promptAction(onPromptDisplay: false), .hide)
+        lease.confirmResume(true)
+        try expectEqual(lease.promptAction(onPromptDisplay: false), .none)
+        // Revealed while the pointer was on another display: the one hide is still owed a show.
+        try expect(lease.release())
+        try expectEqual(lease.hideCalls, lease.showCalls)
+    }),
     ("a cancelled standby is never sent and is owed no wake", {
         var lane = StandbyLane()
         let ticket = lane.request()

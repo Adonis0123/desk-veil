@@ -222,6 +222,15 @@ public struct CursorLeaseCounter: Sendable {
         showCalls -= 1
     }
 
+    /// What to do about the pointer while the prompt is up. Showing it is system-wide, but only the prompt's
+    /// display needs it: anywhere else it would sit on a black cover.
+    public enum PromptAction: Equatable, Sendable { case show, hide, none }
+
+    public func promptAction(onPromptDisplay: Bool) -> PromptAction {
+        guard isHeld, onPromptDisplay != isSuspended else { return .none }
+        return onPromptDisplay ? .show : .hide
+    }
+
     /// True when the caller must hide the cursor again after the prompt, then report with `confirmResume`.
     public mutating func resume() -> Bool {
         isHeld && isSuspended

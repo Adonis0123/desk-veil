@@ -182,6 +182,20 @@ public enum CursorControl {
     public static func show() -> Bool {
         CGDisplayShowCursor(CGMainDisplayID()) == .success
     }
+
+    /// Whether the pointer is on `display`. Nil when its position cannot be read.
+    public static func isOn(_ display: CGDirectDisplayID) -> Bool? {
+        guard let point = CGEvent(source: nil)?.location else { return nil }
+        let bounds = CGDisplayBounds(display)
+        return DisplayRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height)
+            .contains(x: point.x, y: point.y)
+    }
+
+    /// Puts the pointer in the middle of `display`. Posts no event, so nothing is clicked or dragged.
+    public static func center(on display: CGDirectDisplayID) {
+        let bounds = CGDisplayBounds(display)
+        CGWarpMouseCursorPosition(CGPoint(x: bounds.midX, y: bounds.midY))
+    }
 }
 
 /// Permission and environment facts read without prompting. None of these calls can raise a system dialog.

@@ -63,6 +63,9 @@ public final class AuthGate {
     /// through to the prompt only while this last reported true.
     public var onPromptActive: ((Bool) -> Void)?
 
+    /// Called ten times a second while a prompt is running.
+    public var onTrack: (() -> Void)?
+
     /// How long an unanswered prompt may stay up before the session returns to blackout.
     public static let promptTimeout: TimeInterval = 60
     static let holeCornerRadius: CGFloat = 22
@@ -172,7 +175,10 @@ public final class AuthGate {
         }
         // Ten window-list reads a second while a prompt is up, none otherwise.
         tracker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.trackPrompt() }
+            MainActor.assumeIsolated {
+                self?.trackPrompt()
+                self?.onTrack?()
+            }
         }
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "reveal the displays") { success, _ in
             DispatchQueue.main.async {

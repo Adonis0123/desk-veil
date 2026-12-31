@@ -158,6 +158,7 @@ public final class BlackoutEngine {
         self.helper = helper
         shield.onReveal = { [weak self] trigger, origin in self?.revealFromInput(trigger, origin: origin) }
         auth.onPromptActive = { [weak self] active in self?.promptActivityChanged(active) }
+        auth.onTrack = { [weak self] in self?.syncPromptPointer() }
         observer.onTopologyChange = { [weak self] in self?.reconcile() }
         observer.onWake = { [weak self] in self?.woke() }
         observer.onSystemLock = { [weak self] trigger in self?.handleSystemLock(trigger) }
@@ -1355,12 +1356,30 @@ public final class BlackoutEngine {
             authPreparation = nil
             authPreparationTimer?.invalidate()
             authPreparationTimer = nil
-            if cursor.suspend() { cursor.confirmSuspend(CursorControl.show()) }
+            // Moved once, so the owner finds it next to the prompt. After that it goes wherever it is moved.
+            if let surface = authSurface, CursorControl.isOn(surface.hostCGID) == false {
+                CursorControl.center(on: surface.hostCGID)
+            }
+            syncPromptPointer()
             onChange?()
             auth.authenticate { [weak self] success in
                 guard let self, self.authAttempt == attempt else { return }
                 self.authFinished(success)
             }
+        }
+    }
+
+    /// Shows the pointer on the prompt's display and hides it on every other one, which is black. An unreadable
+    /// position counts as being there: a prompt without a pointer could not be clicked.
+    private func syncPromptPointer() {
+        guard model.state == .auth, authPreparation == nil, let surface = authSurface else { return }
+        switch cursor.promptAction(onPromptDisplay: CursorControl.isOn(surface.hostCGID) ?? true) {
+        case .show:
+            if cursor.suspend() { cursor.confirmSuspend(CursorControl.show()) }
+        case .hide:
+            if cursor.resume() { cursor.confirmResume(CursorControl.hide()) }
+        case .none:
+            break
         }
     }
 
@@ -1771,7 +1790,7 @@ public final class BlackoutEngine {
                             reason: secureBlocked ? "secure_input_use_cli_off"
                                 : (shield.isActive ? "eight_command_presses" : "needs_input_tap_use_cli_off")))
         if model.state == .auth {
-            checks.append(Check(key: "cursor", result: .na, reason: "shown_for_prompt"))
+            checks.append(Check(key: "cursor", result: .na, reason: cursor.isHidden ? "hidden_off_prompt" : "shown_for_prompt"))
         } else if cursor.needsRehide {
             // Visible although the session wants it hidden. The hold timer keeps trying.
             checks.append(Check(key: "cursor", result: .fail, reason: "rehide_failed"))
