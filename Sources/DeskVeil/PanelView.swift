@@ -33,7 +33,11 @@ struct PanelView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .animation(.easeOut(duration: 0.16), value: model.showingSettings)
         .onChange(of: model.showingSettings) { _, shown in
-            if !shown { recordingShortcut = false }
+            if shown { model.settingsShown() } else { recordingShortcut = false }
+        }
+        .onChange(of: state.isVeiled) { _, veiled in
+            // The shortcut cannot change during a veil, so a recorder left open would take keys for nothing.
+            if veiled { recordingShortcut = false }
         }
     }
 
@@ -554,9 +558,21 @@ struct PanelView: View {
                         }
                     }
                     if !state.hotkeyRegistered {
+                        Text(state.hotkeyIsHeldByAnotherApp
+                            ? UIStrings.t(
+                                "Another app uses \(state.hotkey). Choose a different shortcut.",
+                                "快捷键 \(state.hotkey) 已被其他应用占用，请更换。"
+                            )
+                            : UIStrings.t(
+                                "\(state.hotkey) could not be set up. Choose a different shortcut.",
+                                "快捷键 \(state.hotkey) 设置失败，请更换。"
+                            ))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                    } else if state.hotkeyIsMacOSShortcut {
                         Text(UIStrings.t(
-                            "Another app uses \(state.hotkey). Choose a different shortcut.",
-                            "快捷键 \(state.hotkey) 已被其他应用占用，请更换。"
+                            "macOS also uses \(state.hotkey). One of the two may not work.",
+                            "macOS 也在用快捷键 \(state.hotkey)，两者可能有一个不起作用。"
                         ))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.orange)

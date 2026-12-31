@@ -142,6 +142,22 @@ private func inputShieldCallback(
     return swallow ? nil : Unmanaged.passUnretained(event)
 }
 
+/// What is known about a shortcut after registering it. No finding is not proof that the shortcut is free:
+/// ordinary registrations and event taps of other apps are invisible (F-30).
+public struct HotkeyStanding: Equatable, Sendable {
+    /// Why pressing the shortcut does nothing. The raw value is the reason token of the `toggle.key` check.
+    public enum Fault: String, Sendable {
+        case registrationFailed = "registration_failed"
+        case heldByAnotherApp = "held_by_another_app"
+    }
+
+    public var fault: Fault?
+    /// The same keys are an enabled macOS shortcut. DeskVeil's still registers, and either may win.
+    public var isMacOSShortcut = false
+
+    public init() {}
+}
+
 /// Global shortcuts through Carbon hot keys, which need no privacy permission.
 @MainActor
 public final class HotkeyMonitor {
@@ -168,7 +184,29 @@ public final class HotkeyMonitor {
                             Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
     }
 
-    /// False when another app already owns the combination.
+    /// Registers like `register` and reports who else uses the combination. The shortcut is gone for the moment
+    /// this takes, so never call it while a veil session depends on it.
+    ///
+    /// The registration is kept when another app holds the keys: it starts to work once that app lets go (F-30).
+    public func registerChecked(id: UInt32, keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) -> HotkeyStanding {
+        // WHY: The probe cannot tell this process's own registration from another app's.
+        unregister(id: id)
+        let chord = HotkeyChord(keyCode: keyCode, modifiers: modifiers)
+        let isHeld = HotkeyConflict.isHeldExclusively(chord)
+        let isRegistered = register(id: id, keyCode: keyCode, modifiers: modifiers, handler: handler)
+        var standing = HotkeyStanding()
+        if isHeld {
+            standing.fault = .heldByAnotherApp
+        } else if !isRegistered {
+            standing.fault = .registrationFailed
+        } else {
+            // A list macOS would not give says nothing, so nothing is shown.
+            standing.isMacOSShortcut = HotkeyConflict.systemChords()?.contains(chord) ?? false
+        }
+        return standing
+    }
+
+    /// False when the system refused. True does not mean the key press arrives: see `registerChecked`.
     @discardableResult
     public func register(id: UInt32, keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) -> Bool {
         unregister(id: id)

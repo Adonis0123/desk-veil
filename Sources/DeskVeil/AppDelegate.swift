@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private let paths = VeilPaths.standard()
     private lazy var configStore = ConfigStore(file: paths.config)
     private var config = AppConfig()
-    private var hotkeyRegistered = true
+    private var hotkeyStanding = HotkeyStanding()
 
     private var engine: BlackoutEngine?
     private var server: IPCServer?
@@ -231,11 +231,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.saveConfig()
         }
         model.setHotkey = { [weak self] hotkey in
-            guard let self else { return }
+            // A recorder left open when a veil starts can still deliver keys. The old shortcut stays then.
+            guard let self, self.engine?.permitsShortcutCheck ?? false else { return }
             self.config.hotkey = hotkey
             self.saveConfig()
             self.registerHotkey()
             self.refresh()
+        }
+        model.settingsShown = { [weak self] in
+            self?.recheckHotkey()
+            self?.refresh()
         }
         model.openAccessibilitySettings = { [weak self] in
             self?.closePanels()
@@ -341,15 +346,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
 
     private func registerHotkey() {
         guard let engine else { return }
-        hotkeyRegistered = engine.hotkeys.register(
+        hotkeyStanding = engine.hotkeys.registerChecked(
             id: Self.toggleHotkeyID,
             keyCode: UInt32(config.hotkey.keyCode),
             modifiers: HotkeyMonitor.carbonModifiers(config.hotkey.modifiers)
         ) { [weak self] in
-            self?.engine?.toggle()
+            guard let self else { return }
+            // The press arrived, so whoever held the shortcut has let go (F-30).
+            self.hotkeyStanding.fault = nil
+            self.engine?.toggleHotkeyFault = nil
+            self.engine?.toggle()
         }
         // The engine reports it, so the panel and `desk-veil status` name the shortcut only while it works.
-        engine.toggleHotkeyRegistered = hotkeyRegistered
+        engine.toggleHotkeyFault = hotkeyStanding.fault
+    }
+
+    /// Other apps take and release shortcuts without telling anyone, so this runs when the owner looks at the
+    /// panel, never on a timer. While veiled the last finding stands: the shortcut is a way out.
+    private func recheckHotkey() {
+        guard engine?.permitsShortcutCheck ?? false else { return }
+        registerHotkey()
     }
 
     private func startServer() {
@@ -459,6 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         if let floatingPanel, floatingPanel.isVisible {
             if engine != nil {
                 readIntegrationState()
+                recheckHotkey()
                 refresh()
             }
             NSApp.activate()
@@ -495,6 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         if popover.isShown { popover.performClose(nil) }
         if engine != nil {
             readIntegrationState()
+            recheckHotkey()
             refresh()
         }
         let panel: NSPanel
@@ -544,6 +562,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         } else {
             if engine != nil {
                 readIntegrationState()
+                recheckHotkey()
                 refresh()
             }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -555,7 +574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         guard let engine else { return }
         let response = engine.status()
         var state = PanelState(response: response, config: config)
-        state.hotkeyRegistered = hotkeyRegistered
+        state.hotkeyIsMacOSShortcut = hotkeyStanding.isMacOSShortcut
         state.ownerAuthAvailable = PermissionProbe.ownerAuthentication
         state.accessibilityGranted = PermissionProbe.accessibility
         state.needsInstallation = AppInstallGuard.shouldDeferSystemIntegration

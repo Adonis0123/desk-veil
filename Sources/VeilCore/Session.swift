@@ -283,6 +283,17 @@ public enum LockInterruptTrigger: Equatable, Sendable {
     case sessionStateLocked
 }
 
+/// When the toggle shortcut may be unregistered for a moment, to check or change it.
+public enum ShortcutCheckRule {
+    /// Only between sessions. While one is armed or being restored, the shortcut is a way out.
+    public static func permits(_ state: SessionState) -> Bool {
+        switch state {
+        case .idle, .pending: true
+        case .arming, .active, .reconciling, .degraded, .auth, .restoring, .unavailable: false
+        }
+    }
+}
+
 /// Pure rules keeping DeskVeil from darkening or fighting the macOS Lock Screen.
 public enum SessionLockRule {
     public static func blocksArm(state: SystemSessionState) -> Bool {

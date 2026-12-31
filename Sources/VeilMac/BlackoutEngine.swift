@@ -144,8 +144,11 @@ public final class BlackoutEngine {
     private var lastPowerVerifyAt: TimeInterval = 0
     private var lastAutoRevealMessage: String?
 
-    /// Whether the toggle shortcut is registered with the system. The app delegate sets it; status reports it.
-    public var toggleHotkeyRegistered = true
+    /// Why the toggle shortcut does not work, if so. The app delegate sets it; status reports it.
+    public var toggleHotkeyFault: HotkeyStanding.Fault?
+
+    /// False while the toggle shortcut must stay registered as it is.
+    public var permitsShortcutCheck: Bool { ShortcutCheckRule.permits(model.state) }
 
     /// Display IDs that currently have an on-screen black cover window.
     public var coveredDisplayIDs: Set<CGDirectDisplayID> { covers.coveredIDs }
@@ -1627,11 +1630,11 @@ public final class BlackoutEngine {
 
     // MARK: Status
 
-    /// Checks about this app: its permissions and whether its toggle shortcut is registered.
+    /// Checks about this app: its permissions and whether its toggle shortcut works.
     private func appChecks() -> [Check] {
         Diagnostics.systemChecks(subject: "app").filter { $0.key.hasPrefix("app.") } + [
-            Check(key: "toggle.key", result: toggleHotkeyRegistered ? .pass : .fail,
-                  reason: toggleHotkeyRegistered ? "registered" : "registration_failed"),
+            Check(key: "toggle.key", result: toggleHotkeyFault == nil ? .pass : .fail,
+                  reason: toggleHotkeyFault?.rawValue ?? "registered"),
         ]
     }
 

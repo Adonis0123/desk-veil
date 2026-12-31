@@ -94,6 +94,9 @@ An ad-hoc signed bundle launched through Launch Services reported false for Acce
 **F-23. System lock notifications and live assertions on macOS 27.2.1.**
 During a live 5m26s veil session on macOS 27.2.1 (`pmset -g log`), both `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` stayed held under DeskVeil's pid with zero idle display-off events. Direct binary inspection of `/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow` confirmed it posts `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked` and sets `CGSSessionScreenIsLocked`, and checks `PreventUserIdleDisplaySleep` before launching Screen Saver. When macOS locked mid-veil without lock-screen handling, the 0.5 s hold timer fought the Lock Screen backlight and wake re-applied the veil after Touch ID unlock; DeskVeil therefore observes lock/resign/display-sleep notifications and `CGSessionCopyCurrentDictionary()` to auto-reveal immediately and refuses to arm while locked.
 
+**F-30. An ordinary hot key registration succeeds while another app holds the keys, and stays silent.**
+Measured with two processes on 27.2.1 (26B131). `RegisterEventHotKey` with options 0 returns 0 even while another process holds the same keys with `kEventHotKeyExclusive`, and the key press never arrives until that process lets go. An exclusive owner that starts later silences an existing registration too. An exclusive registration returns `eventHotKeyExistsErr` (-9878) against another exclusive owner and 0 against an ordinary one. In one process, an ordinary registration followed by an exclusive one of the same keys returns -9878, so a probe has to release its own registration first. After a probe, another app's ordinary registration still received the next press. Two owners stay invisible: an ordinary registration of another app, and an event tap that swallows the key before hot keys see it. Registering does not reveal enabled macOS shortcuts either (Shift-Command-5 returned 0); `CopySymbolicHotKeys` lists them, and a failed call is not an empty list. In that list, function, arrow and navigation keys always carry the Fn bit, and a plain F12 is enabled although pressing it triggered nothing.
+
 ## Build
 
 **F-20. Display names and DDC routes are available without AppKit.**
@@ -114,6 +117,7 @@ During a live 5m26s veil session on macOS 27.2.1 (`pmset -g log`), both `Prevent
 - A DisplayID 2.x panel type on real hardware, and the registry node of an HDMI monitor. The parser was tested with constructed bytes.
 - Anything longer than 5 minutes of uninterrupted idle soak: AC > 21 minutes (past 10-min `displaysleep` and 20-min default screensaver) and battery > 2 minutes (past 1-min `sleep`), without unrelated assertions.
 - The lock-screen auto-reveal fix (`com.apple.screenIsLocked` / `screensDidSleep` / `CGSSessionScreenIsLocked`) on live hardware: the core lock-state rules and brightness readback guard are unit-tested, and the pre-fix symptom was captured in `pmset -g log`, but the fixed build has not yet been installed and exercised through a real lock/unlock cycle.
+- The shortcut warnings in the installed app (F-30). The registration code ran against a second process in a test harness; the panel text was rendered in preview.
 - That physical input reports pid 0. No hardware event arrived during the measurement window; only the synthetic half was measured.
 - Capture paths other than `screencapture -D` and `SCScreenshotManager`: `SCStream`, per-window capture, browser screenshots.
 - Why the built-in display is not affected by F-01.

@@ -717,6 +717,20 @@ let lockScreenSafetyTests: [TestCase] = [
         try expect(ResponseValidator.isToken(SystemSessionState.unlocked.reasonToken))
         try expect(ResponseValidator.isToken(SystemSessionState.unknown.reasonToken))
     }),
+    ("the toggle shortcut is only checked or changed between sessions", {
+        var session = armed(requireAuth: true)
+        try expect(!ShortcutCheckRule.permits(session.state))
+        _ = session.handle(.reveal(.owner))
+        try expectEqual(session.state, .auth)
+        try expect(!ShortcutCheckRule.permits(session.state))
+        _ = session.handle(.authSucceeded)
+        try expectEqual(session.state, .restoring)
+        try expect(!ShortcutCheckRule.permits(session.state), "a restore still counts as the session")
+        _ = session.handle(.restoreFinished(debtRemains: true))
+        try expectEqual(session.state, .pending)
+        try expect(ShortcutCheckRule.permits(session.state))
+        try expect(ShortcutCheckRule.permits(.idle))
+    }),
     ("a locked or off-console session refuses arming and auto-reveals across every armed state", {
         try expect(SessionLockRule.blocksArm(state: .screenLocked))
         try expect(SessionLockRule.blocksArm(state: .offConsole))

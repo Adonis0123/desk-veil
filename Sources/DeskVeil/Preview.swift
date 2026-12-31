@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import VeilCore
+import VeilMac
 import VeilProtocol
 
 /// Renders the menu bar panel from fixed data, for `macos-dev.py preview`.
@@ -9,7 +10,7 @@ import VeilProtocol
 /// no event tap and never touches display hardware or privacy permissions.
 @MainActor
 enum PreviewScenes {
-    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "settingsBuiltInOnly", "resting", "indicator", "indicatorCompact", "degraded", "empty", "builtInOnly", "reconciling"]
+    static let all = ["idle", "active", "settings", "conflict", "settingsConflict", "settingsBuiltInOnly", "settingsShortcutHeld", "settingsShortcutMacOS", "resting", "indicator", "indicatorCompact", "degraded", "empty", "builtInOnly", "reconciling"]
 
     private static func report(
         _ id: String, _ name: String, _ kind: DisplayKind, target: Bool, phase: DisplayPhase,
@@ -48,14 +49,18 @@ enum PreviewScenes {
             state = PanelState(response: VeilResponse(op: .status, state: .active, scope: "all", coverage: .all,
                                                       awake: true, input: .active, ready: true, displays: veiled, checks: checks),
                                config: config)
-        case "settings":
-            let checks = [
+        case "settings", "settingsShortcutHeld", "settingsShortcutMacOS":
+            var checks = [
                 Check(id: lcdID, key: "backend.ddc-dim", result: .pass, reason: "will_dim_luminance"),
             ]
+            if scene == "settingsShortcutHeld" {
+                checks.append(Check(key: "toggle.key", result: .fail, reason: HotkeyStanding.Fault.heldByAnotherApp.rawValue))
+            }
             state = PanelState(response: VeilResponse(op: .status, displays: idle, checks: checks), config: config)
             state.accessibilityGranted = true
             state.commandLineInstalled = false
             state.idleVeilTimeout = .fiveMinutes
+            state.hotkeyIsMacOSShortcut = scene == "settingsShortcutMacOS"
         case "resting":
             // The OLED already rests; the LCD waits for its turn.
             var resting = veiled

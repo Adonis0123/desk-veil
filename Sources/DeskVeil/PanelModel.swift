@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import VeilCore
+import VeilMac
 import VeilProtocol
 
 /// Everything the menu bar panel shows, as plain values. The live app and the preview scenes both build it
@@ -37,7 +38,12 @@ struct PanelState: Equatable {
     var rows: [Row] = []
     var hasExternalDisplay = false
     var hotkey = Hotkey.standard.display
+    /// False when pressing the shortcut does nothing, as far as DeskVeil can tell.
     var hotkeyRegistered = true
+    /// The reason is another app holding the keys, not a registration the system refused.
+    var hotkeyIsHeldByAnotherApp = false
+    /// The shortcut works, but macOS uses the same keys. A hint in its settings row, not something to act on.
+    var hotkeyIsMacOSShortcut = false
     var requireAuth = false
     var ownerAuthAvailable = true
     var dimExternalLCD = true
@@ -262,7 +268,9 @@ struct PanelState: Equatable {
                        current: $0.kind, chosen: config.kinds[$0.id])
         }
         displayListFailed = response.checks.contains { $0.key == "displays.enumeration" && $0.result == .fail }
-        hotkeyRegistered = response.checks.first { $0.key == "toggle.key" }.map { $0.result == .pass } ?? true
+        let toggleKey = response.checks.first { $0.key == "toggle.key" }
+        hotkeyRegistered = toggleKey.map { $0.result == .pass } ?? true
+        hotkeyIsHeldByAnotherApp = toggleKey?.reason == HotkeyStanding.Fault.heldByAnotherApp.rawValue
         hasExternalDisplay = response.displays.contains { $0.online && $0.kind != .builtIn }
         hotkey = config.hotkey.display
         requireAuth = config.requireAuth
@@ -306,6 +314,7 @@ final class PanelModel: ObservableObject {
     var setIdleVeilTimeout: (IdleVeilTimeout) -> Void = { _ in }
     var setIdleVeilPauseDuringMedia: (Bool) -> Void = { _ in }
     var setHotkey: (Hotkey) -> Void = { _ in }
+    var settingsShown: () -> Void = {}
     var openAccessibilitySettings: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     var installCommandLine: () -> Void = {}
