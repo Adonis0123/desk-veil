@@ -88,8 +88,9 @@ public final class AuthGate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.sharingType = .none
-        // Clicks outside the prompt must not reach the apps underneath.
-        panel.ignoresMouseEvents = false
+        // `ignoresMouseEvents` stays unset on purpose. WindowServer then goes by the pixels: the black swallows
+        // clicks, the clear rectangle lets them through to the prompt. Setting it, even to false, makes the clear
+        // rectangle swallow them too, and "Use Password" cannot be clicked (F-29).
         panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hasShadow = false

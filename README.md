@@ -121,7 +121,7 @@ DeskVeil never asks for permissions on its own. Accessibility is requested only 
 | Unknown or virtual | Non-opaque black cover | Covered, panel type unverified |
 
 - Works with any number of displays. Displays attached while veiled are covered immediately, and mirrored displays are treated as one surface.
-- Standard macOS permission dialogs (microphone, camera and similar) that appear while veiled are covered too. Reveal the displays to answer them. Password and Accessibility dialogs come from other system processes and have not been tested.
+- macOS permission and password dialogs that appear while veiled are covered too. Reveal the displays to answer them. The small privacy dot macOS shows at the top right while something records the screen or microphone stays visible.
 - Screen captures (`ScreenCaptureKit` / `CGWindowListCreateImage`) still see the live desktop under the cover, so AI agents are not blinded.
 - Physical keyboard, pointer, scroll, and media-key input (`PID == 0`) is swallowed once Accessibility is granted, while synthetic input posted by other processes (`PID > 0`) passes untouched.
 - **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (observed by the maintainer across a 1h20m veil session on AC with active `cua-driver` and browser captures). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** prevent lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input), Lock hot corners, or enterprise MDM policies.
