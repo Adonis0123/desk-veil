@@ -495,7 +495,10 @@ public final class BlackoutEngine {
             }
             if plan.zeroGamma, candidate.obligation(for: display)?.gamma == nil {
                 // Without a saved table there is nothing to restore from, so the table is left alone.
-                if let table = DisplayGamma.read(display.cgID), !table.isAllZero {
+                if isAutomatic(display.id), let owed = candidate.obligation(for: display), owed.route == nil {
+                    // The table would join an entry without a port, which a twin attached later could make unattributable.
+                    unreadable[display.id] = "gamma_route_unknown"
+                } else if let table = DisplayGamma.read(display.cgID), !table.isAllZero {
                     var larger = candidate
                     larger.recordGamma(table, for: display)
                     // The reader caps the journal at 1 MiB. A table that would push it over is not taken.
@@ -535,7 +538,8 @@ public final class BlackoutEngine {
             if plan.zeroBrightness, ledger.permitsBrightness(on: display) {
                 note(display.id, "brightness_write_failed", failed: !DisplayBrightness.set(display.cgID, to: 0))
             }
-            if plan.zeroGamma, let saved = ledger.obligation(for: display)?.gamma {
+            // With a stale display list the ID may belong to another monitor by now.
+            if plan.zeroGamma, inventoryFailure == nil, let saved = ledger.obligation(for: display)?.gamma {
                 note(display.id, "gamma_write_failed", failed: !DisplayGamma.writeZero(to: display.cgID, samples: saved.red.count))
             }
             if plan.ddcStandby, standby[display.id] == nil { enterStandby(display) }
@@ -710,9 +714,7 @@ public final class BlackoutEngine {
         let owesWake = display(id).flatMap { ledger.obligation(for: $0)?.ddcStandby } ?? false
         standbyFaults[id] = isAutomatic(id) && !owesWake ? nil : reason
         if let index = plans.firstIndex(where: { $0.displayID == id }) {
-            plans[index].ddcStandby = false
-            plans[index].mode = .overlay
-            plans[index].optics = StrategyResolver.coverOptics(display(id)?.kind ?? .unknown)
+            plans[index] = ExternalRest.abandoned(plans[index], kind: display(id)?.kind ?? .unknown)
         }
         publishContext()
     }
@@ -774,9 +776,15 @@ public final class BlackoutEngine {
         wakesInFlight.remove(key)
         lastWake = now
         let succeeded = outcome != .failed
+        var othersOwed = false
         if succeeded {
             sentThisRun.remove(key)
             laneWakes[key] = nil
+            if let display = displays.first(where: { $0.fingerprint == wake.fingerprint && $0.route == wake.route }),
+               isAutomatic(display.id), standby[display.id] == nil {
+                // Nobody asked for the standby by name, and it is undone: what the display runs now is in effect.
+                standbyFaults[display.id] = nil
+            }
             // The debt is struck off only now that the monitor has been woken.
             if ledger.committed != nil {
                 ledger.commit(epoch: model.epoch) { $0.clearStandby(fingerprint: wake.fingerprint, route: wake.route) }
@@ -784,7 +792,9 @@ public final class BlackoutEngine {
                 // No session runs. Only the journal the last restore left is changed, and only if it is
                 // still that copy: a journal that moved on is left to whoever moved it.
                 switch try? store.amend(expecting: expected, { $0.clearStandby(fingerprint: wake.fingerprint, route: wake.route) }) {
-                case .saved(let written): idleDebt = written.ownership
+                case .saved(let written):
+                    idleDebt = written.ownership
+                    othersOwed = true
                 case .cleared: idleDebt = nil
                 case .superseded, nil: break
                 }
@@ -796,6 +806,9 @@ public final class BlackoutEngine {
             authPreparation?.wakeFinished(key, succeeded: succeeded)
             continueAuth(authAttempt)
         }
+        // A table that could not be written back during standby is tried again now. Only after this wake was struck
+        // off: a journal that cannot be written would otherwise send the same wake for ever.
+        if othersOwed, !hasPendingDDCRestores { payDebtIfIdle() }
         if !hasPendingDDCRestores {
             retireWatchdog()
             wakeFailed = false
@@ -1040,6 +1053,16 @@ public final class BlackoutEngine {
         cursorFault = hidden ? (background ? nil : "background_control_unavailable") : "hide_failed"
     }
 
+    /// A successful hide can be undone by the system later, and nothing reports it, so the pointer is looked at
+    /// on every pass.
+    private func rehideCursorIfSeen() {
+        guard let visible = CursorControl.isVisible, cursor.mustRehide(seenVisible: visible), cursor.suspend() else { return }
+        CursorControl.allowBackgroundControl()
+        let shown = CursorControl.show()
+        cursor.confirmSuspend(shown)
+        if shown, cursor.resume() { cursor.confirmResume(CursorControl.hide()) }
+    }
+
     /// The system refused to show the pointer when the session ended. Tried again once a second, five times.
     private func retryOwedCursorShow() {
         cursorRetryTimer?.invalidate()
@@ -1087,6 +1110,7 @@ public final class BlackoutEngine {
         if !cursor.isHeld { hideCursor() }
         // A hide that failed after the prompt left the pointer visible. Tried again on every pass.
         if cursor.needsRehide { cursor.confirmResume(CursorControl.hide()) }
+        rehideCursorIfSeen()
         beginRestIfDue()
         for plan in plans where plan.target && plan.touchesHardware {
             checkSupervision()
@@ -1096,6 +1120,7 @@ public final class BlackoutEngine {
                 // Auto-brightness and wake both raise the backlight again.
                 note(display.id, "brightness_write_failed", failed: !DisplayBrightness.set(display.cgID, to: 0))
             }
+            if plan.zeroGamma { holdZeroTable(display) }
             if plan.ddcStandby, standby[display.id] == nil { enterStandby(display) }
         }
         for plan in plans where plan.target && isSupervised {
@@ -1109,6 +1134,24 @@ public final class BlackoutEngine {
         let before = model.state
         _ = model.handle(.inputShieldChanged(shielded: shield.isActive))
         if before != model.state { onChange?() }
+    }
+
+    /// Another app or a display reset can load a table again, and nothing announces it. Only a table that was
+    /// read and is not zero is written over.
+    private func holdZeroTable(_ display: DisplaySnapshot) {
+        guard inventoryFailure == nil, let saved = ledger.obligation(for: display)?.gamma,
+              let table = DisplayGamma.read(display.cgID) else { return }
+        note(display.id, "gamma_write_failed",
+             failed: !table.isAllZero && !DisplayGamma.writeZero(to: display.cgID, samples: saved.red.count))
+    }
+
+    /// A display that no longer gets a zero table but stays connected, one that left a mirror group for example,
+    /// has its own table written back. The debt stays in the journal until the reveal.
+    private func withdrawUnplannedTables() {
+        for display in displays where !plans.contains(where: { $0.displayID == display.id && $0.target && $0.zeroGamma }) {
+            guard let saved = ledger.obligation(for: display)?.gamma, DisplayGamma.read(display.cgID)?.isAllZero == true else { continue }
+            DisplayGamma.write(saved, to: display.cgID)
+        }
     }
 
     private func holdKeyboard() {
@@ -1202,6 +1245,7 @@ public final class BlackoutEngine {
         _ = model.handle(.topologyChanged(targets: Set(plans.filter(\.target).map(\.displayID))))
         withdrawUnplannedStandbys()
         withdrawUnplannedLuminances()
+        withdrawUnplannedTables()
         publishContext()
         ensureBaselines()
         ensureKeyboard()
@@ -1797,6 +1841,8 @@ public final class BlackoutEngine {
         } else if cursor.needsRehide {
             // Visible although the session wants it hidden. The hold timer keeps trying.
             checks.append(Check(key: "cursor", result: .fail, reason: "rehide_failed"))
+        } else if cursor.staysVisible {
+            checks.append(Check(key: "cursor", result: .fail, reason: "visible_again"))
         } else if let cursorFault {
             checks.append(Check(key: "cursor", result: cursorFault == "hide_failed" ? .fail : .unknown, reason: cursorFault))
         } else {

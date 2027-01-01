@@ -171,6 +171,7 @@ public struct CursorLeaseCounter: Sendable {
     public private(set) var owesShow = false
     /// The last attempt to hide the pointer again after a prompt failed.
     public private(set) var rehideFailed = false
+    private var reappearances = 0
     public private(set) var hideCalls = 0
     public private(set) var showCalls = 0
 
@@ -188,6 +189,7 @@ public struct CursorLeaseCounter: Sendable {
         isHeld = true
         isSuspended = false
         rehideFailed = false
+        reappearances = 0
         if owesShow {
             // The hide of the session before is still in effect. It becomes this session's hide.
             owesShow = false
@@ -244,6 +246,17 @@ public struct CursorLeaseCounter: Sendable {
         isSuspended = false
         hideCalls += 1
     }
+
+    /// What WindowServer says about the pointer while it should be hidden. True when it is visible again and
+    /// must be hidden again: `suspend` and show first, then hide, so the system still counts one hide.
+    public mutating func mustRehide(seenVisible: Bool) -> Bool {
+        guard isHeld, !isSuspended else { return false }
+        reappearances = seenVisible ? reappearances + 1 : 0
+        return seenVisible
+    }
+
+    /// True when hiding the pointer again has not helped on two passes in a row.
+    public var staysVisible: Bool { isHeld && reappearances > 2 }
 
     /// True when the caller must show the cursor now, then report with `confirmRelease`. A suspended lease
     /// has already shown it.

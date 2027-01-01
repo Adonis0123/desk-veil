@@ -15,7 +15,7 @@ public enum ExternalRest {
         ddc && display.route != nil && !display.isBuiltIn && display.kind != .virtual && !display.isAmbiguous
             && !excluded.contains(display.id)
             && (request.modeFor[display.id] ?? request.mode) == .auto
-            && plan.target && plan.mode == .overlay && !plan.touchesHardware
+            && plan.target && (plan.mode == .overlay || plan.mode == .gamma) && !plan.zeroBrightness && !plan.ddcStandby
     }
 
     public static func isDue(veiledFor seconds: TimeInterval) -> Bool {
@@ -27,6 +27,15 @@ public enum ExternalRest {
         plan.mode = .ddcStandby
         plan.ddcStandby = true
         plan.optics = .standby
+        return plan
+    }
+
+    /// The plan of a monitor that did not go to standby: what it ran before. A zero table stays planned.
+    public static func abandoned(_ plan: DisplayPlan, kind: DisplayKind) -> DisplayPlan {
+        var plan = plan
+        plan.ddcStandby = false
+        plan.mode = plan.zeroGamma ? .gamma : .overlay
+        plan.optics = StrategyResolver.coverOptics(kind)
         return plan
     }
 }

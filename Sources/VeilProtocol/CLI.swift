@@ -53,7 +53,7 @@ public enum CLIParser {
       desk-veil probe [--displays all|external|builtin|<id>] [--mode <mode>] [--live] [--json]
 
     MODES
-      auto          brightness 0 on the built-in display, black cover elsewhere (default)
+      auto          brightness 0 on the built-in display, gamma on an OLED, black cover elsewhere (default)
       overlay       black cover only
       brightness    backlight to 0 plus cover (displays with system brightness control)
       gamma         all-zero transfer table plus cover

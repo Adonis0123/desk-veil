@@ -28,12 +28,12 @@ enum PreviewScenes {
         let config = AppConfig()
         let veiled = [
             report(builtInID, "Built-in Display", .builtIn, target: true, phase: .verified, mode: .brightness, optics: .black),
-            report(oledID, "Studio OLED 27", .oled, target: true, phase: .verified, mode: .overlay, optics: .black),
+            report(oledID, "Studio OLED 27", .oled, target: true, phase: .verified, mode: .gamma, optics: .black),
             report(lcdID, "Office LCD 24", .lcd, target: true, phase: .verified, mode: .overlay, optics: .contentOnly),
         ]
         let idle = [
             report(builtInID, "Built-in Display", .builtIn, target: false, phase: .idle, mode: .brightness, optics: .lit),
-            report(oledID, "Studio OLED 27", .oled, target: false, phase: .idle, mode: .overlay, optics: .lit),
+            report(oledID, "Studio OLED 27", .oled, target: false, phase: .idle, mode: .gamma, optics: .lit),
             report(lcdID, "Office LCD 27", .lcd, target: false, phase: .idle, mode: .overlay, optics: .lit),
         ]
         var state: PanelState

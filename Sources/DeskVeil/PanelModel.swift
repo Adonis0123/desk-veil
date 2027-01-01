@@ -138,19 +138,19 @@ struct PanelState: Equatable {
             return UIStrings.t("Not covered", "未覆盖")
         case .brightness:
             return UIStrings.t("Backlight off + cover", "关闭背光 + 黑罩")
-        case .overlay:
+        case .overlay, .gamma:
             if willRest {
                 return UIStrings.t("Cover, standby after 5 min", "纯黑遮罩，5 分钟后待机")
             }
-            if kind == .oled {
-                return UIStrings.t("Black pixels (OLED off)", "纯黑关像素")
+            if mode == .gamma {
+                // An OLED under the cover alone still shows the pointer and the privacy dot (F-31).
+                return kind == .oled ? UIStrings.t("Black pixels (OLED off)", "纯黑关像素")
+                    : UIStrings.t("Zero gamma + cover", "零伽马 + 黑罩")
             }
             if ddcDimmed {
                 return UIStrings.t("Min backlight (DDC) + cover", "最低背光 + 黑罩")
             }
             return UIStrings.t("Black cover", "纯黑遮罩")
-        case .gamma:
-            return UIStrings.t("Zero gamma + cover", "零伽马 + 黑罩")
         case .ddcStandby:
             return UIStrings.t("Monitor standby + cover", "显示器待机 + 黑罩")
         }

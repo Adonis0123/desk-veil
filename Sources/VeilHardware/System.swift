@@ -183,6 +183,11 @@ public enum CursorControl {
         CGDisplayShowCursor(CGMainDisplayID()) == .success
     }
 
+    public static var canReadVisibility: Bool { PrivateSymbols.shared.cursorIsVisible != nil }
+
+    /// WindowServer's own account of the pointer. Nil when it cannot be asked.
+    public static var isVisible: Bool? { PrivateSymbols.shared.cursorIsVisible.map { $0() != 0 } }
+
     /// Whether the pointer is on `display`. Nil when its position cannot be read.
     public static func isOn(_ display: CGDirectDisplayID) -> Bool? {
         guard let point = CGEvent(source: nil)?.location else { return nil }

@@ -46,16 +46,40 @@ let identityTests: [TestCase] = [
 ]
 
 let strategyTests: [TestCase] = [
-    ("auto: built-in dims to zero, OLED and LCD get the cover, optics stay honest", {
+    ("auto: built-in dims to zero, displays without a known port get the cover, optics stay honest", {
         let plans = try StrategyResolver.resolve(ArmRequest(), displays: Fixture.four, capabilities: Fixture.fullCapabilities)
         try expectEqual(plans.map(\.mode), [.brightness, .overlay, .overlay, .overlay])
         try expectEqual(plans.map(\.optics), [.black, .black, .contentOnly, .unknown])
         try expect(plans.allSatisfy(\.cover), "every targeted display needs the cover")
         try expectEqual(plans.map(\.zeroBrightness), [true, false, false, false])
     }),
-    ("auto never writes DDC or gamma without an explicit request", {
+    ("auto never sends standby, and zeroes the table only of an OLED it can attribute", {
         let plans = try StrategyResolver.resolve(ArmRequest(), displays: Fixture.four, capabilities: Fixture.fullCapabilities)
         try expect(plans.allSatisfy { !$0.ddcStandby && !$0.zeroGamma }, "auto opted into a hardware backend")
+
+        let caps = DisplayCapabilities(gamma: true, ddc: true)
+        var routed = Fixture.oled
+        routed.route = "dispext0"
+        let plan = StrategyResolver.automatic(for: routed, caps: caps)
+        try expectEqual(plan.mode, .gamma)
+        try expectEqual(plan.optics, .black)
+        try expect(plan.cover && plan.zeroGamma && !plan.ddcStandby)
+        var desk = Fixture.four
+        desk[1] = routed
+        try expectEqual(try StrategyResolver.resolve(ArmRequest(), displays: desk, capabilities: Fixture.fullCapabilities).map(\.mode),
+                        [.brightness, .gamma, .overlay, .overlay])
+        try expectEqual(StrategyResolver.automatic(for: routed, caps: DisplayCapabilities()).mode, .overlay)
+        // Its port was not known at first. Once it is, the cover alone is not kept.
+        let covered = StrategyResolver.automatic(for: Fixture.oled, caps: caps)
+        try expectEqual(StrategyResolver.reconcile(ArmRequest(), displays: [routed], capabilities: [routed.id: caps], previous: [covered]), [plan])
+        try expectEqual(StrategyResolver.reconcile(ArmRequest(), displays: [routed], capabilities: [:], previous: [covered]), [covered])
+        try expectEqual(StrategyResolver.reconcile(ArmRequest(mode: .overlay), displays: [routed], capabilities: [routed.id: caps], previous: [covered]), [covered])
+        var twin = routed
+        twin.isAmbiguous = true
+        try expect(!StrategyResolver.automatic(for: twin, caps: caps).touchesHardware, "a twin was written to")
+        var lcd = Fixture.lcd
+        lcd.route = "dispext1"
+        try expectEqual(StrategyResolver.automatic(for: lcd, caps: caps).mode, .overlay)
     }),
     ("built-in without brightness control falls back to the cover and reports content-only", {
         let plan = StrategyResolver.automatic(for: Fixture.builtIn, caps: DisplayCapabilities())

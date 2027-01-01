@@ -116,12 +116,12 @@ DeskVeil never asks for permissions on its own. Accessibility is requested only 
 | Display | Default behavior | Optical result |
 | --- | --- | --- |
 | Built-in Apple display | Backlight to 0, keyboard backlight held at 0, non-opaque black cover | Backlight level 0; light output not measured |
-| External OLED | Non-opaque pure black (`#000000`) cover | Black pixels, which an OLED does not light; light output not measured |
+| External OLED | Non-opaque pure black (`#000000`) cover + all-zero gamma table (when its port is known and the watchdog runs), which also turns the pointer and the macOS privacy dot black | Black pixels, which an OLED does not light; light output not measured |
 | External LCD | Non-opaque black cover + DDC minimum luminance (`VCP 0x10 = 0`, when DDC is available and enabled in Settings) | Black picture with backlight dimmed to minimum (no display disconnect or window drift) |
 | Unknown or virtual | Non-opaque black cover | Covered, panel type unverified |
 
 - Works with any number of displays. Displays attached while veiled are covered immediately, and mirrored displays are treated as one surface.
-- macOS permission and password dialogs that appear while veiled are covered too. Reveal the displays to answer them. The small privacy dot macOS shows at the top right while something records the screen or microphone stays visible.
+- macOS permission and password dialogs that appear while veiled are covered too. Reveal the displays to answer them. The small privacy dot macOS shows at the top right while something records the screen or microphone is not visible on a built-in display with its backlight off or on an external OLED with the zero gamma table, so check it after you reveal. It stays visible on other displays, and on an OLED that runs on the cover alone: no watchdog, or a port DeskVeil cannot identify. The panel then reads **Black cover** instead of **Black pixels**.
 - Screen captures (`ScreenCaptureKit` / `CGWindowListCreateImage`) still see the live desktop under the cover, so AI agents are not blinded.
 - Physical keyboard, pointer, scroll, and media-key input (`PID == 0`) is swallowed once Accessibility is granted, while synthetic input posted by other processes (`PID > 0`) passes untouched.
 - **Keep-awake & Lock Screen boundaries:** While veiled, DeskVeil holds `PreventUserIdleDisplaySleep` and `PreventUserIdleSystemSleep` (observed by the maintainer across a 1h20m veil session on AC with active `cua-driver` and browser captures). While unveiled, macOS obeys your normal sleep and lock settings. Idle assertions do **not** prevent lid-close sleep (battery, or AC without an external display), Power/Touch ID button presses, Apple menu Sleep/Lock Screen, low battery, `⌃⌘Q` when Accessibility is off (or under Secure Event Input), Lock hot corners, or enterprise MDM policies.
@@ -160,7 +160,7 @@ desk-veil probe [--displays all|external|builtin|<id>] [--mode <mode>] [--live] 
 | `auto` | Table above | Default |
 | `overlay` | Black cover only | Works everywhere |
 | `brightness` | Backlight to 0 plus cover | Displays macOS can dim |
-| `gamma` | All-zero transfer table plus cover | **Experimental.** Restored per display from saved table |
+| `gamma` | All-zero transfer table plus cover | Default on an external OLED whose port is known; **experimental** elsewhere. Restored per display from saved table |
 | `ddc-standby` | DDC/CI standby (`0xD6 = 4`) plus cover | **Experimental.** External monitors, opt-in. Rolled back on topology drift. Never writes `0xD6 = 5` (hard off). |
 
 `--mode` falls back to `auto` on displays that cannot run it; `--mode-for` is strict and fails instead. `--mode-for <id>=auto` keeps one display on its default while `--mode` applies to the rest.
@@ -194,12 +194,12 @@ DeskVeil resolves private macOS display/backlight/DDC symbols at runtime. If an 
 
 ## Known issues & experimental options
 
-Default `auto` mode uses built-in backlight dimming, non-opaque pure black covers, and optional DDC minimum luminance (`VCP 0x10 = 0`, never disconnecting DisplayPort/HDMI) for external LCDs; it never sends DDC standby (`0xD6 = 4`) or gamma writes unless you ask for them or turn on **Rest external displays**. The following opt-in options remain **experimental**:
+Default `auto` mode uses built-in backlight dimming, non-opaque pure black covers, and optional DDC minimum luminance (`VCP 0x10 = 0`, never disconnecting DisplayPort/HDMI) for external LCDs; on an external OLED it also writes an all-zero gamma table and restores the saved one at the reveal. It never sends DDC standby (`0xD6 = 4`) unless you ask for it or turn on **Rest external displays**. The following opt-in options remain **experimental**:
 
 - `--mode ddc-standby`: rapid hotplug quarantine and replacement-monitor fallback wake still have edge cases; default `auto` already shows black on OLEDs and dims DDC LCDs without risking HPD disconnects.
 - **Rest external displays**: long standbys and wakes with several monitors have not been measured. If a monitor rejects standby or the layout changes, it is not sent to standby again in that session. The monitor must sit on a port DeskVeil can identify.
 - `--require-auth` / **Require Touch ID to unlock**: prompt-cutout polling runs at 100 ms and retry handling after a failed DDC wake is still being hardened; unverified on real hardware.
-- `--mode gamma` on two identical monitors without distinct port routes: recovery-only discovery can lose twin ambiguity after a hotplug.
+- `--mode gamma` on two identical monitors without distinct port routes: recovery-only discovery can lose twin ambiguity after a hotplug. `auto` keeps such monitors on the cover alone.
 - Hardware verification status is recorded in [docs/facts.md](docs/facts.md). Built-in backlight control, capture through the cover and a short external LCD dim were measured on macOS 27.2.1. The maintainer also observed a 1h20m AC session with live AI automation, but no measurement of it is recorded there. Light output, long battery sessions, long DDC standby and the Touch ID prompt cutout remain unverified.
 
 ## How it works

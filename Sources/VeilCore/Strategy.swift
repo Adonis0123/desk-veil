@@ -197,9 +197,10 @@ public enum StrategyResolver {
 
     /// Plans after a display change while veiled. The scope is applied again to what is connected now, so a
     /// display outside the request is never veiled and one inside it is veiled as soon as it appears. A display
-    /// that was already veiled keeps its plan, including any fallback it took.
+    /// that was already veiled keeps its plan, including any fallback it took. Only an OLED under the cover alone
+    /// may still get its zero table.
     ///
-    /// `quarantined` holds displays whose standby was rolled back in this session. They get the cover only,
+    /// `quarantined` holds displays whose standby was rolled back in this session. They get no standby,
     /// however often they leave and return: the plan of a display that left is forgotten, the quarantine is not.
     public static func reconcile(
         _ request: ArmRequest,
@@ -215,12 +216,20 @@ public enum StrategyResolver {
             let kept = before[display.id].flatMap { $0.target ? $0 : nil }
             let wanted = request.modeFor[display.id] ?? request.mode
             if quarantined.contains(display.id), kept?.ddcStandby ?? (wanted == .ddcStandby) {
-                var cover = base(display, mode: .overlay, optics: blackContentOptics(display.kind))
+                var cover = wanted == .auto
+                    ? automatic(for: display, caps: capabilities[display.id] ?? DisplayCapabilities())
+                    : base(display, mode: .overlay, optics: blackContentOptics(display.kind))
                 cover.fallbackReason = "standby_quarantined"
                 return cover
             }
-            if let kept { return kept }
             let caps = capabilities[display.id] ?? DisplayCapabilities()
+            if let kept {
+                // An OLED that came back before its port was known got the cover alone. It gets the zero table as
+                // soon as the port shows.
+                guard wanted == .auto, display.kind == .oled, kept.mode == .overlay else { return kept }
+                let better = automatic(for: display, caps: caps)
+                return better.zeroGamma ? better : kept
+            }
             if let plan = plan(wanted, for: display, caps: caps) { return plan }
             var fallback = automatic(for: display, caps: caps)
             fallback.fallbackReason = "mode_unsupported"
@@ -262,6 +271,14 @@ public enum StrategyResolver {
         if display.kind == .builtIn, caps.brightness {
             var plan = base(display, mode: .brightness, optics: .black)
             plan.zeroBrightness = true
+            return plan
+        }
+        // The cover alone leaves the pointer and the privacy dot lit (F-28). Black content is all an OLED has to
+        // hide them, and a zero table turns both black (F-31). Without a port a twin could later be given this
+        // monitor's table, so such a display keeps the cover.
+        if display.kind == .oled, caps.gamma, display.route != nil, !display.isAmbiguous {
+            var plan = base(display, mode: .gamma, optics: .black)
+            plan.zeroGamma = true
             return plan
         }
         return base(display, mode: .overlay, optics: blackContentOptics(display.kind))

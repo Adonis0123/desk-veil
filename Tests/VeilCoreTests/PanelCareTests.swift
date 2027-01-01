@@ -84,6 +84,16 @@ let panelCareTests: [TestCase] = [
         var twin = routed
         twin.isAmbiguous = true
         try expect(!applies(twin), "never write to a monitor that cannot be attributed")
+        // An OLED with a zero table rests like one under the cover, and keeps the table when standby is undone.
+        let dark = StrategyResolver.automatic(for: routed, caps: DisplayCapabilities(gamma: true, ddc: true))
+        try expect(dark.zeroGamma && applies(plan: dark))
+        let resting = ExternalRest.resting(dark)
+        try expect(resting.zeroGamma && !applies(plan: resting))
+        try expectEqual(ExternalRest.abandoned(resting, kind: .oled), dark)
+        let after = StrategyResolver.reconcile(ArmRequest(), displays: [routed],
+                                               capabilities: [routed.id: DisplayCapabilities(gamma: true, ddc: true)],
+                                               previous: [resting], quarantined: [routed.id])
+        try expect(after[0].zeroGamma && !after[0].ddcStandby, "a rolled back standby brought the pointer back")
         try expect(!ExternalRest.isDue(veiledFor: 299))
         try expect(ExternalRest.isDue(veiledFor: 300))
     }),

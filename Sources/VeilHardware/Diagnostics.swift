@@ -70,6 +70,8 @@ public enum Diagnostics {
                   reason: symbols.hasKeyboardBrightnessClient ? "resolved" : "missing"),
             Check(key: "symbols.ioavservice", result: symbols.hasDDC ? .pass : .fail,
                   reason: symbols.hasDDC ? "resolved" : "missing"),
+            Check(key: "symbols.cursor-visible", result: CursorControl.canReadVisibility ? .pass : .fail,
+                  reason: CursorControl.canReadVisibility ? "resolved" : "missing"),
             Check(key: "symbols.cursor-background", result: symbols.hasBackgroundCursor ? .pass : .fail,
                   reason: symbols.hasBackgroundCursor ? "resolved" : "missing"),
             Check(key: "symbols.cover-space", result: symbols.hasCoverSpace ? .pass : .fail,

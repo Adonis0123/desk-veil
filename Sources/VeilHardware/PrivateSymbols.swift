@@ -14,6 +14,7 @@ struct PrivateSymbols: Sendable {
     typealias AVServiceCreate = @convention(c) (CFAllocator?, io_service_t) -> UnsafeMutableRawPointer?
     typealias AVServiceI2C = @convention(c) (UnsafeRawPointer, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
     typealias MainConnectionID = @convention(c) () -> Int32
+    typealias CursorIsVisible = @convention(c) () -> Int32
     typealias SetConnectionProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
 
     /// Window spaces. All of them or none: a space that can be created but not raised is of no use.
@@ -43,6 +44,7 @@ struct PrivateSymbols: Sendable {
     let avServiceWrite: AVServiceI2C?
     let mainConnectionID: MainConnectionID?
     let setConnectionProperty: SetConnectionProperty?
+    let cursorIsVisible: CursorIsVisible?
     let spaces: Spaces?
     let hasKeyboardBrightnessClient: Bool
 
@@ -69,6 +71,7 @@ struct PrivateSymbols: Sendable {
         avServiceWrite = resolve(global, "IOAVServiceWriteI2C", as: AVServiceI2C.self)
         mainConnectionID = resolve(global, "CGSMainConnectionID", as: MainConnectionID.self)
         setConnectionProperty = resolve(global, "CGSSetConnectionProperty", as: SetConnectionProperty.self)
+        cursorIsVisible = resolve(global, "CGCursorIsVisible", as: CursorIsVisible.self)
         if let create = resolve(global, "CGSSpaceCreate", as: Spaces.Create.self),
            let setLevel = resolve(global, "CGSSpaceSetAbsoluteLevel", as: Spaces.SetLevel.self),
            let getLevel = resolve(global, "CGSSpaceGetAbsoluteLevel", as: Spaces.GetLevel.self),

@@ -4,7 +4,7 @@ Design decisions in DeskVeil cite the entries below. Each one was measured, not 
 
 Measured on a MacBook Pro (M4 Max), macOS 27.2.1, Swift 6.4.2 Command Line Tools without Xcode, with the built-in Liquid Retina XDR display and an MSI MPG272UX OLED on DisplayPort.
 
-"Verified" here means API return codes, readbacks and captured pixels. Nobody measured light output, so every statement about what an eye would see is listed under [Not verified](#not-verified).
+"Verified" here means API return codes, readbacks and captured pixels. Nobody measured light output, so every statement about what an eye would see is listed under [Not verified](#not-verified). F-31 is the exception: it is what the owner saw.
 
 ## Covers and screen capture
 
@@ -24,7 +24,7 @@ A magenta `.none` panel never appeared in `screencapture -D` or `SCScreenshotMan
 `UserNotificationCenter`, which draws the microphone, camera and similar dialogs, creates its own space with `CGSSpaceCreate` and raises it to `kSLSSpaceAbsoluteLevelScreenLock - 1` (299 on macOS 27.2.1). Its window reports level 8, yet it was drawn above a panel at `CGShieldingWindowLevel()` and above one at `kCGMaximumWindowLevel`. A panel added to another space at 299 covered the dialog whichever of the two came first, and stayed above it through repeated `orderFrontRegardless`, a frame change and an order-out. With black covers in that space on both displays, `.readOnly` covers captured as black and `.none` covers left `screencapture -D` showing the desktop. A synthetic click still pressed the covered dialog's button. A synthetic click also reached a normal window under the cover, and `SCScreenshotManager` returned the same mean luma on both displays with and without covers. Between two spaces on the same level the window level decides: a level 8 window that a second process put into a later space at 299 stayed below the covers. A new window appears in the window list only after the run loop turns. Measured with `CFUserNotificationCreate` alerts, which the same process draws. The installed app gave the same result in a ten-second veil on both displays: both covers were above the alert, and `desk-veil off` restored every display.
 
 **F-28. The raised covers hide every system dialog tried, but not the privacy dot.**
-With `.readOnly` covers up on both displays, so that captures show what a viewer would see, these stayed below the covers: a real microphone request (`UserNotificationCenter`), an Accessibility request (`universalAccessAuthWarn`), an administrator password prompt (`SecurityAgent`), a Touch ID prompt (`coreautha`), a window entering and leaving full screen, and Mission Control. The only lit pixels were the `StatusIndicator` windows of `Window Server` at level 2147483630, the dot about 6 points wide that macOS shows at the top right of each display while something captures the screen or uses the microphone. DeskVeil leaves it alone: it is the system's own notice that recording is going on.
+With `.readOnly` covers up on both displays, so that captures show what a viewer would see, these stayed below the covers: a real microphone request (`UserNotificationCenter`), an Accessibility request (`universalAccessAuthWarn`), an administrator password prompt (`SecurityAgent`), a Touch ID prompt (`coreautha`), a window entering and leaving full screen, and Mission Control. The only lit pixels were the `StatusIndicator` windows of `Window Server` at level 2147483630, the dot about 6 points wide that macOS shows at the top right of each display while something captures the screen or uses the microphone. The cover does not hide it. On an OLED the zero table does (F-31).
 
 **F-29. An explicit `ignoresMouseEvents = false` makes clear pixels swallow clicks.**
 With it set on the authentication host, synthetic clicks on the prompt's "Stay Veiled" button through the clear rectangle did nothing in three runs. With the property never set, the click cancelled the prompt in two of two runs, and a click on the black part still did not reach a window underneath.
@@ -53,6 +53,9 @@ Saving that reading as the baseline and restoring it later turns the backlight o
 
 **F-10. `CGDisplayRestoreColorSyncSettings()` resets every display.**
 DeskVeil restores each display from its own saved table and never calls it.
+
+**F-31. On an OLED the pointer and the privacy dot stay lit over the cover and go dark under a zero table.**
+On the MPG272UX OLED with version 0.1.7 on macOS 27.3.1, the owner saw both during an ordinary veil (cover only). With `--mode-for <id>=gamma` the owner reported both gone. This is what one person saw on one monitor in one veil; captures cannot show it (F-09). Why the pointer was visible although the hide had returned success is not known. WindowServer logged `Cursor disabled: failed set_cursor_surface` at two of three veil starts that day.
 
 ## DDC/CI
 
@@ -110,6 +113,8 @@ Measured with two processes on 27.2.1 (26B131). `RegisterEventHotKey` with optio
 
 ## Not verified
 
+- A zero table held for hours on an OLED, and whether anything loads another table meanwhile. The hold loop reads the table twice a second and writes zeros again. A table another app loads during a veil is replaced by the saved one at the reveal.
+- Hiding the pointer again when `CGCursorIsVisible` reads 1 during a veil. The rule is unit-tested; the read is WindowServer's own account and may say hidden while the pointer is lit, as on the OLED in F-31.
 - Light output in every mode: the built-in panel at brightness 0, the OLED under the cover, under an all-zero table and in standby, an external LCD at `0x10 = 0`.
 - A correction of an external LCD's luminance after something raised it. F-25 only saw it hold.
 - Resting external displays (standby after 5 minutes veiled). F-13 covers 2 seconds on one OLED. Not measured: hours of standby, captures and synthetic input during it, wake with several monitors, and whether the monitor runs its pixel maintenance in DDC standby.

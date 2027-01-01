@@ -536,6 +536,25 @@ let policyGuardTests: [TestCase] = [
         try expect(lease.release())
         try expectEqual(lease.hideCalls, lease.showCalls)
     }),
+    ("a pointer that turns visible again is hidden again and owes one show", {
+        var lease = CursorLeaseCounter()
+        try expect(!lease.mustRehide(seenVisible: true), "no session holds the pointer")
+        try expect(lease.acquire())
+        lease.confirmHide(true)
+        try expect(!lease.mustRehide(seenVisible: false))
+        for _ in 0..<3 {
+            try expect(!lease.staysVisible)
+            try expect(lease.mustRehide(seenVisible: true))
+            try expect(lease.suspend())
+            try expect(!lease.mustRehide(seenVisible: true), "the prompt shows it on purpose")
+            lease.confirmResume(true)
+        }
+        try expect(lease.staysVisible)
+        try expect(!lease.mustRehide(seenVisible: false))
+        try expect(!lease.staysVisible)
+        try expect(lease.release())
+        try expectEqual(lease.hideCalls, lease.showCalls)
+    }),
     ("a cancelled standby is never sent and is owed no wake", {
         var lane = StandbyLane()
         let ticket = lane.request()
