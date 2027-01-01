@@ -8,7 +8,7 @@ import VeilProtocol
 // The headless half of DeskVeil. It never creates an NSApplication: it either reads the system directly
 // (`displays`, `doctor`, `probe`) or talks to the menu bar app over its owner-only socket (`on`, `off`, `status`).
 
-let version = "0.1.7"
+let version = "0.1.8"
 let paths = VeilPaths.standard()
 let journalStore = JournalStore(file: paths.recovery)
 

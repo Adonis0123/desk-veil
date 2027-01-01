@@ -1,7 +1,7 @@
 # Reference cask rendered from Casks/desk-veil.rb.tmpl during releases.
 # Community build caveats follow Apple's official "Open Anyway" guidance (never bypass Gatekeeper with xattr).
 cask "desk-veil" do
-  version "0.1.7"
+  version "0.1.8"
   sha256 :no_check
 
   url "https://github.com/Adonis0123/desk-veil/releases/download/v#{version}/DeskVeil.dmg"
